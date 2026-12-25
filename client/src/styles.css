@@ -125,7 +125,7 @@ details .setting { padding-block: .2rem; }
 .top-line { display: flex; justify-content: space-between; align-items: center; }
 .phase { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .phase p { font-size: .92rem; color: #dfe6ff; }
-.timer { font: 400 2.2rem/1 var(--display); min-width: 2ch; text-align: center; color: var(--ochre); }
+.timer { white-space: nowrap; font: 400 2.2rem/1 var(--display); min-width: 2ch; text-align: center; color: var(--ochre); }
 .timer.hurry { color: #fff; background: var(--hibiscus); border-radius: 10px; padding: .35rem .5rem; }
 .turns { display: flex; gap: .4rem; overflow-x: auto; padding: .35rem .3rem; scrollbar-width: none; }
 .turns li { border-radius: 50%; flex: none; }
@@ -138,7 +138,7 @@ details .setting { padding-block: .2rem; }
 /* Street of doors */
 .market { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.1rem .7rem; align-items: start; }
 .market.many { grid-template-columns: repeat(3, 1fr); gap: 1rem .4rem; }
-.door { min-width: 0; border-radius: 14px; }
+.door { position: relative; min-width: 0; border-radius: 14px; scroll-margin: 1rem 0 11rem; }
 .front { position: relative; display: block; width: 100%; padding: 0; border-radius: 12px; text-align: center; }
 .plate { position: absolute; top: 13%; inset-inline: 22%; background: var(--ink); color: #fff; border-radius: 8px; padding: .1rem .2rem; display: grid; line-height: 1.2; }
 .plate small { font-size: .72rem; }
@@ -169,6 +169,35 @@ details .setting { padding-block: .2rem; }
 .crowd .lead { background: #fff; }
 .crowd .lead b { font-size: 1.05rem; }
 .crowd .me .who { font-weight: 700; }
+
+/* Live moves land on the door itself. */
+.shout { position: absolute; z-index: 2; top: -.7rem; left: 50%; translate: -50%; max-width: 112%; display: flex; gap: .3rem; justify-content: center; white-space: nowrap; background: var(--hibiscus); color: #fff; border-radius: 10px; padding: .15rem .6rem; font-size: .9rem; animation: land .45s cubic-bezier(.3, 1.5, .5, 1); pointer-events: none; }
+.shout::after { content: ''; position: absolute; top: 100%; left: 50%; translate: -50%; border: 7px solid transparent; border-top-color: var(--hibiscus); border-bottom: 0; }
+.shout b { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.shout span { font-weight: 700; flex: none; }
+.shout.pass { background: var(--soft); }
+.shout.pass::after { border-top-color: var(--soft); }
+.many .shout { font-size: .78rem; padding-inline: .4rem; }
+.crowd .acted { animation: flash 1.2s; }
+@keyframes land { from { opacity: 0; transform: translateY(-14px) scale(.8); } }
+@keyframes flash { from { background: var(--ochre); } }
+.known.price { background: var(--ochre); color: var(--ink); animation: land .45s; }
+.many .known { font-size: .74rem; padding-inline: .35rem; }
+.sell { display: block; width: 100%; margin-top: .55rem; padding-inline: .2rem; background: var(--ochre); font-weight: 600; font-size: .9rem; }
+.info-offer { padding: .6rem .8rem; }
+.sent { display: grid; gap: .3rem; border-top: 2px solid var(--mist); padding-top: .6rem; }
+.sent small { color: var(--soft); }
+
+/* Between phases */
+.waiting { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; min-height: 1.65em; font-size: .92rem; }
+.waiting b { color: var(--ochre); }
+.curtain { position: fixed; inset: 0; z-index: 8; display: grid; align-items: center; background: rgb(18 26 72 / .62); }
+.curtain-band { position: relative; background: var(--ink); color: #fff; padding: 2.2rem 1.2rem; text-align: center; display: grid; gap: .5rem; font-size: 1.15rem; animation: drop .4s ease-out; }
+.curtain-band::before, .curtain-band::after { content: ''; position: absolute; inset-inline: 0; height: 14px; background: conic-gradient(from 135deg at top, var(--ochre) 90deg, var(--hibiscus) 0) center / 28px 14px repeat-x; }
+.curtain-band::before { bottom: 100%; rotate: 180deg; }
+.curtain-band::after { top: 100%; }
+.curtain h2 { font-size: clamp(2.4rem, 11vw, 4rem); line-height: 1.15; color: var(--ochre); }
+@keyframes drop { from { transform: translateY(-24px); opacity: 0; } }
 
 /* Reveal: the street goes dark so the open doors glow. */
 .game:has(.dusk) { background: var(--night); color: #fff; }

@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { DEFAULT_CONFIG, type GameConfig } from '../../shared/config';
 import { SPECIAL_KINDS } from '../../shared/types';
 import { Avatar, EventIcon, House, SpecialIcon } from './art';
 import { keysText, num, pointsText, SPECIALS } from './text';
 import { Sheet, Stepper } from './ui';
 
-/** Six small exercises. Each one must be tried before moving on. */
-export function Tutorial({ onClose }: { onClose: () => void }) {
+/** Small exercises, following the room's rules. Each one must be tried before moving on. */
+export function Tutorial({ onClose, config = DEFAULT_CONFIG }: { onClose: () => void; config?: GameConfig }) {
+  const STEPS = [Goal, Information, Bidding, Dilemma, ...(config.specialKeys ? [Specials] : []), Saving];
   const [step, setStep] = useState(0);
   const [tried, setTried] = useState(false);
   const Step = STEPS[step]!;
@@ -13,7 +15,7 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="تعلّم اللعب" onClose={onClose}>
       <progress value={step + 1} max={STEPS.length} aria-label={`الخطوة ${num(step + 1)} من ${num(STEPS.length)}`} />
-      <div className="lesson" key={step}><Step done={() => setTried(true)} /></div>
+      <div className="lesson" key={step}><Step done={() => setTried(true)} config={config} /></div>
       <div className="row">
         <button className="primary" disabled={!tried && !last} onClick={() => { if (last) return onClose(); setStep(step + 1); setTried(false); }}>
           {last ? 'فهمت، هيا نلعب' : 'التالي'}
@@ -24,7 +26,7 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
   );
 }
 
-type StepProps = { done: () => void };
+type StepProps = { done: () => void; config: GameConfig };
 
 function Goal({ done }: StepProps) {
   const [picked, setPicked] = useState<number | null>(null);
@@ -44,16 +46,16 @@ function Goal({ done }: StepProps) {
   );
 }
 
-function Information({ done }: StepProps) {
+function Information({ done, config: { infoCost, infoStep } }: StepProps) {
   const [seen, setSeen] = useState(false);
   return (
     <>
       <h3>المعلومة سلاح</h3>
-      <p>وراء كل باب بطاقة حدث تغيّر قيمته. يمكنك دفع مفتاح واحد في الجولة لترى بطاقة واحدة.</p>
+      <p>وراء كل باب بطاقة حدث تغيّر قيمته. يمكنك في كل جولة أن تدفع لترى بطاقة واحدة.{infoStep > 0 && ` أول من ينظر إلى الباب يدفع ${num(infoCost)}، والثاني ${num(infoCost + infoStep)}، والثالث ${num(infoCost + 2 * infoStep)}.`}</p>
       <div className="mini-street one"><House id={3} open={seen} inside={<EventIcon kind="recession" size={40} />} /></div>
       {seen
-        ? <p className="answer">ركود! الباب الذي قيمته ٤٠ يساوي ٢٠ فقط. أنت وحدك تعرف، ولك أن تخبر الآخرين بالحقيقة أو بغيرها.</p>
-        : <button className="secondary" onClick={() => { setSeen(true); done(); }}>ادفع مفتاحًا وانظر</button>}
+        ? <p className="answer">ركود! الباب الذي قيمته ٤٠ يساوي ٢٠ فقط. أنت وحدك تعرف، ولك أن تخبر الآخرين بالحقيقة أو بغيرها.{infoStep > 0 && ' ويمكنك أن تبيع نظرة مضمونة على البطاقة، بالثمن الذي تتفقان عليه.'}</p>
+        : <button className="secondary" onClick={() => { setSeen(true); done(); }}>ادفع وانظر</button>}
     </>
   );
 }
@@ -128,5 +130,3 @@ function Saving() {
     </>
   );
 }
-
-const STEPS = [Goal, Information, Bidding, Dilemma, Specials, Saving];

@@ -27,7 +27,7 @@ To play from phones on the same Wi-Fi, open `http://<your computer's IP>:3000`.
 You need four players to start. Create a room, then:
 
 ```bash
-npm run bots -- --room 123456 --count 3
+npm run bots -- --room 123456 --count 3                 # add --delay 4000 for slower players
 npm run bots -- --room 123456 --count 3 --url https://your-app.up.railway.app
 ```
 
@@ -40,7 +40,7 @@ npm test
 
 | File | Covers |
 | --- | --- |
-| `tests/engine.test.ts` | Each rule: deck, fees, reserve, bidding, switching, negotiation, special keys, trades, timeouts |
+| `tests/engine.test.ts` | Each rule: deck, fees, reserve, bidding, switching, negotiation, information market, pauses, special keys, trades, timeouts |
 | `tests/simulation.test.ts` | 15 complete games each with 4, 6, 8 and 16 players; key conservation, privacy and scores checked after every action |
 | `tests/full-games.test.ts` | A complete game over real Socket.IO connections with 4, 6, 8 and 16 clients, including dropped connections |
 | `tests/server.test.ts` | Room access, repeated and malformed messages, rate limits, kicking, server restart |
@@ -88,10 +88,14 @@ These are the choices made. They are good things to question while playtesting.
 | Question | Choice |
 | --- | --- |
 | Which cards carry special keys? | Stability: Block, Information. Boom: Information. Recession: Protection, Free Entry, Block. Tax: Free Entry. Collapse: Protection. Weak events carry more keys (`shared/economy.ts`) |
+| Default setup | Special keys are off, and information is a market. Both can be changed in the room settings |
+| Price of information | The first look at a door costs 1 key, and every look adds 2 (3, 5, …). Players buy in turns, at most one look each per round. The price is public, so everyone can tell how many looks a door has had. Set the increase to 0 for the original fixed price, bought simultaneously, with the number of looks kept secret |
+| Selling information | Anyone who has seen a card may sell a look at it, for any price, until bidding ends. The buyer sees the real card, may buy any number of looks, and may resell them. Offers are private and sales do not move the market price |
+| Pause between phases | 3 seconds, adjustable from 0 to 5. No moves are accepted during it and no time is lost |
 | What does an inspection show? | The whole card: the event and any special key |
 | Information key and the one-per-round limit | The key gives an extra inspection on top of the paid one |
 | Can a bid be zero? | Yes, so a player with no spare keys can still play. A lone zero bid wins the door |
-| Turn order | Door choice and bidding go turn by turn. The first player rotates each round |
+| Turn order | Buying information, door choice and bidding go turn by turn. The first player rotates each round |
 | Entry fee above one | The reserve is one entry fee per remaining round |
 | Block | Played during the information phase and visible to all. It cannot take away a player's last open door |
 | Protection | Usable until bidding ends |
@@ -103,6 +107,6 @@ These are the choices made. They are good things to question while playtesting.
 ### Absent players
 
 - A disconnected player, or one who missed two turns in a row, gets 10-second turns until they act again.
-- Missed door choice: a random door among the least crowded, with a zero bid. Missed bid: pass. Missed decision: Split.
+- Missed information turn: nothing is bought. Missed door choice: a random door among the least crowded, with a zero bid. Missed bid: pass. Missed decision: Split.
 - If everybody disconnects, the clock stops until someone returns. Empty rooms are deleted after six hours.
 - If the host is away for 20 seconds, the role moves to another connected player.

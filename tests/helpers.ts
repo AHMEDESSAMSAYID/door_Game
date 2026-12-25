@@ -14,7 +14,7 @@ export function seeded(seed: number): () => number {
   };
 }
 
-/** Players are named a, b, c, …; `a` hosts. Information has a fixed price unless `infoStep` is given. `cards` fixes what is behind doors 1, 2, … */
+/** Players are named a, b, c, …; `a` hosts. Unless given in `config`: fixed information price, special keys on, no pauses. `cards` fixes what is behind doors 1, 2, … */
 export class Table {
   now = 1_000_000;
   readonly game: Game;
@@ -31,7 +31,7 @@ export class Table {
       const id = String.fromCharCode(97 + i);
       this.game.join(id, `token-${id}`, `لاعب ${id}`, i);
     }
-    this.act('a', { type: 'configure', config: { ...structuredClone(DEFAULT_CONFIG), infoStep: 0, ...config } });
+    this.act('a', { type: 'configure', config: { ...structuredClone(DEFAULT_CONFIG), infoStep: 0, specialKeys: true, pause: 0, ...config } });
   }
 
   get s() {

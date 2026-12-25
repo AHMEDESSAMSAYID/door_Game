@@ -207,6 +207,8 @@ export interface GameView {
   /** Milliseconds left in the phase or turn; null when untimed. */
   remainingMs: number | null;
   phaseMs: number | null;
+  /** Milliseconds until the phase opens for play; 0 once it has. */
+  pauseMs: number;
   paused: boolean;
   groups: PublicGroup[];
   log: LogEntry[];

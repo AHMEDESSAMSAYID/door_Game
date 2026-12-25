@@ -93,6 +93,8 @@ export interface GameState {
   turnIndex: number;
   turnId: number;
   turnStartedAt: number;
+  /** When the current phase opens for play. */
+  opensAt: number;
   passCount: number;
   deadline: number | null;
   phaseMs: number | null;
@@ -145,6 +147,7 @@ export class Game {
         turnIndex: 0,
         turnId: 0,
         turnStartedAt: 0,
+        opensAt: 0,
         passCount: 0,
         deadline: null,
         phaseMs: null,
@@ -258,6 +261,7 @@ export class Game {
 
   act(playerId: string, a: Action, now: number): void {
     const p = this.player(playerId);
+    if (now < this.state.opensAt) fail('PAUSED');
     switch (a.type) {
       case 'configure':
         return this.configure(p, a.config);
@@ -408,6 +412,7 @@ export class Game {
   private enterPhase(phase: Phase, now: number): void {
     const s = this.state;
     s.phase = phase;
+    s.opensAt = now + (['lobby', 'results', 'finished'].includes(phase) ? 0 : s.config.pause * 1000);
     for (const p of s.players) p.done = false;
     for (const t of s.trades) if (t.status === 'pending') t.status = 'cancelled';
     if (this.isTurnPhase()) {
@@ -420,7 +425,7 @@ export class Game {
     }
     const seconds = phase === 'lobby' || phase === 'finished' ? null : s.config.timers[phase];
     s.phaseMs = seconds === null ? null : seconds * 1000;
-    s.deadline = s.phaseMs === null ? null : now + s.phaseMs;
+    s.deadline = s.phaseMs === null ? null : s.opensAt + s.phaseMs;
   }
 
   private isTurnPhase(): boolean {
@@ -437,7 +442,7 @@ export class Game {
     const s = this.state;
     s.turnIndex = index;
     s.turnId += 1;
-    s.turnStartedAt = now;
+    s.turnStartedAt = Math.max(now, s.opensAt);
     const p = this.player(s.order[index]!);
     if (p.left) return this.timeoutTurn(p, now);
     if (s.phase === 'bidding' && p.autoPass) {
@@ -446,7 +451,7 @@ export class Game {
     }
     const absent = !p.connected || p.idleTurns >= IDLE_AFTER;
     s.phaseMs = absent ? Math.min(ABSENT_TURN_MS, this.turnMs()) : this.turnMs();
-    s.deadline = now + s.phaseMs;
+    s.deadline = s.turnStartedAt + s.phaseMs;
   }
 
   private endTurn(p: Player, passed: boolean, now: number, automatic = false): void {
@@ -1000,6 +1005,7 @@ export class Game {
       passCount: s.passCount,
       remainingMs: s.deadline === null ? null : Math.max(0, s.deadline - now),
       phaseMs: s.phaseMs,
+      pauseMs: Math.max(0, s.opensAt - now),
       paused: s.pausedMs !== null,
       groups: s.groups.map((g) => ({
         doorId: g.doorId,

@@ -1,29 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GameView, LogEntry } from '../../shared/types';
 import { Avatar, KeyIcon, SpecialIcon } from './art';
 import { BiddingDock, InfoDock, SelectionDock, useSender } from './dock';
+import { InfoOffers, offersToMe, SellSheet } from './info';
 import { Market } from './market';
 import { Negotiation } from './negotiation';
 import { leave, notify } from './net';
+import { Curtain, WaitingFor } from './pace';
 import { EVENTS, num, OUTCOMES, PHASES, pointsText, SPECIALS } from './text';
 import { incoming, TradeSheet } from './trade';
 import { Tutorial } from './tutorial';
 import { byId, Name, Sheet, useSecondsLeft } from './ui';
 import { Leaderboard, Results, RoundDoors } from './results';
 
-export function Game({ view, endsAt }: { view: GameView; endsAt: number | null }) {
+export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number | null; opensAt: number }) {
   const { me, phase } = view;
   const [selected, setSelected] = useState<number | null>(null);
   const [sheet, setSheet] = useState<'trade' | 'board' | 'learn' | null>(null);
-  const seconds = useSecondsLeft(endsAt);
+  const [selling, setSelling] = useState<number | null>(null);
+  const paused = (useSecondsLeft(opensAt) ?? 0) > 0;
+  const left = useSecondsLeft(endsAt);
+  // While the curtain is down the clock still shows the full time.
+  const seconds = left === null ? null : Math.min(left, Math.ceil((view.phaseMs ?? Infinity) / 1000));
   const myTurn = view.turnPlayerId === me.id;
   const canTrade = view.config.specialKeys && (phase === 'trade' || phase === 'negotiation');
   const offers = incoming(view);
   const newestOffer = offers.at(-1)?.id;
+  const newestInfo = offersToMe(view).at(-1)?.id;
+  const market = phase === 'info' || phase === 'selection' || phase === 'bidding';
   const clear = () => setSelected(null);
 
   useEffect(clear, [phase, view.turnId]);
   useEffect(() => { if (sheet === 'trade' && !canTrade) setSheet(null); }, [canTrade, sheet]);
+  useEffect(() => { if (!market) setSelling(null); }, [market]);
+  useEffect(() => { if (newestInfo) notify('وصلك عرض لشراء معلومة.'); }, [newestInfo]);
+  // Announce a card the moment it is seen, but not again after a reload.
+  const seen = useRef(me.inspected.map((i) => `${view.round}-${i.doorId}`));
+  useEffect(() => {
+    const fresh = me.inspected.find((i) => !seen.current.includes(`${view.round}-${i.doorId}`));
+    seen.current = me.inspected.map((i) => `${view.round}-${i.doorId}`);
+    if (fresh) notify(`الباب ${num(fresh.doorId)}: ${EVENTS[fresh.card.event].name}. ${EVENTS[fresh.card.event].effect}.`);
+  }, [view.round, me.inspected.length]);
   useEffect(() => { if (myTurn) navigator.vibrate?.(80); }, [myTurn, view.turnId]);
   useEffect(() => { if (newestOffer) notify('وصلك عرض تبادل.'); }, [newestOffer]);
   // Braces matter: newer browsers return a promise here, which React would treat as a cleanup function.
@@ -34,7 +51,6 @@ export function Game({ view, endsAt }: { view: GameView; endsAt: number | null }
   const finalBid = (id: string) => last!.doors.flatMap((d) => d.bids).find((b) => b.playerId === id)?.bid ?? 0;
   const shown = phase === 'reveal' ? { ...view, players: view.players.map((p) => ({ ...p, bid: finalBid(p.id), score: p.score - last!.points[p.id]! })) } : view;
   const names = PHASES[phase as keyof typeof PHASES];
-  const market = phase === 'info' || phase === 'selection' || phase === 'bidding';
 
   return (
     <div className="game">
@@ -47,11 +63,12 @@ export function Game({ view, endsAt }: { view: GameView; endsAt: number | null }
           <div><h1>{names.name}</h1><p>{names.hint}</p></div>
           {seconds !== null && <span className={`timer${seconds <= 10 ? ' hurry' : ''}`} role="timer" aria-label={`الوقت المتبقي ${num(seconds)} ثانية`}>{num(seconds)}</span>}
         </div>
-        {(phase === 'selection' || phase === 'bidding') && <Turns view={view} />}
+        <WaitingFor view={view} />
+        {view.turnPlayerId && <Turns view={view} />}
       </header>
 
       <main className={`stage${phase === 'reveal' ? ' dusk' : ''}`}>
-        {market && <><Ticker view={view} /><Market view={view} selected={selected} onSelect={setSelected} /></>}
+        {market && <><Ticker view={view} /><Market view={view} selected={selected} onSelect={setSelected} onSell={view.config.infoStep > 0 ? setSelling : undefined} /></>}
         {phase === 'trade' && <TradeIntro view={view} open={() => setSheet('trade')} />}
         {(phase === 'negotiation' || phase === 'decision' || phase === 'keyVote') && <Negotiation view={view} />}
         {phase === 'reveal' && <Reveal view={shown} endsAt={endsAt} />}
@@ -61,6 +78,7 @@ export function Game({ view, endsAt }: { view: GameView; endsAt: number | null }
       <footer className="dock">
         {market && (
           <div className="controls">
+            <InfoOffers view={view} />
             <Blocked view={view} />
             {phase === 'info' && <InfoDock view={view} selected={selected} clear={clear} />}
             {phase === 'selection' && <SelectionDock view={view} selected={selected} clear={clear} />}
@@ -76,8 +94,10 @@ export function Game({ view, endsAt }: { view: GameView; endsAt: number | null }
         </div>
       </footer>
 
+      {paused && <Curtain view={shown} />}
+      {market && selling !== null && me.inspected.some((i) => i.doorId === selling) && <SellSheet view={view} doorId={selling} onClose={() => setSelling(null)} />}
       {sheet === 'trade' && <TradeSheet view={view} onClose={() => setSheet(null)} />}
-      {sheet === 'learn' && <Tutorial onClose={() => setSheet(null)} />}
+      {sheet === 'learn' && <Tutorial config={view.config} onClose={() => setSheet(null)} />}
       {sheet === 'board' && (
         <Sheet title="الترتيب" onClose={() => setSheet(null)}>
           <Leaderboard view={shown} />
@@ -103,14 +123,13 @@ function Turns({ view }: { view: GameView }) {
   );
 }
 
-/** The latest public event, in one line. */
+/** Special keys just played, in one line. Bids show on the doors themselves. */
 function Ticker({ view }: { view: GameView }) {
-  const e = view.log.findLast((x) => x.kind !== 'bid' || x.entry.kind !== 'pass');
-  const passes = view.phase === 'bidding' && view.passCount > 0 ? ` تمرير متتالٍ: ${num(view.passCount)} من ${num(view.order.length)}.` : '';
-  return <p className="ticker" aria-live="polite">{e ? <Event e={e} view={view} /> : 'الأبواب كلها مغلقة.'}{passes}</p>;
+  const e = view.log.findLast((x) => x.kind !== 'bid');
+  return e ? <p className="ticker" aria-live="polite"><Event e={e} view={view} /></p> : null;
 }
 
-function Event({ e, view }: { e: LogEntry; view: GameView }) {
+function Event({ e, view }: { e: Exclude<LogEntry, { kind: 'bid' }>; view: GameView }) {
   const who = (id: string) => <b><Name player={byId(view, id)} me={view.me.id} /></b>;
   switch (e.kind) {
     case 'block':
@@ -119,8 +138,6 @@ function Event({ e, view }: { e: LogEntry; view: GameView }) {
       return <>{who(e.by)}: إلغاء حظر الباب {num(e.doorId)} بمفتاح حماية.</>;
     case 'freeEntry':
       return <>{who(e.by)}: استعمال دخول مجاني.</>;
-    case 'bid':
-      return <>{who(e.entry.playerId)}: {e.entry.kind === 'raise' ? 'رفع العرض' : e.entry.kind === 'switch' ? 'انتقال' : 'وقوف'} على الباب {num(e.entry.doorId)} بعرض {num(e.entry.amount)}.</>;
   }
 }
 
@@ -142,14 +159,13 @@ function Blocked({ view }: { view: GameView }) {
 
 function TradeIntro({ view, open }: { view: GameView; open: () => void }) {
   const { run } = useSender();
-  const waiting = view.players.filter((p) => p.connected && !p.done).length;
   return (
     <section className="panel">
       <h2>هل تريد بيع مفتاح أو شراءه؟</h2>
       <p>{view.me.specials.length ? 'معك مفاتيح خاصة يمكنك بيعها أو مبادلتها أو الاحتفاظ بها لهذه الجولة.' : 'ليس معك مفاتيح خاصة، لكن يمكنك أن تعرض شراء مفتاح من لاعب آخر.'}</p>
       <div className="row">
         <button className="primary" onClick={open}>افتح التبادل</button>
-        {byId(view, view.me.id).done ? <p className="hint">أنت جاهز. بقي {num(waiting)}.</p> : <button className="secondary" onClick={() => run({ type: 'done' })}>انتهيت من التبادل</button>}
+        {byId(view, view.me.id).done ? <p className="hint">أنت جاهز.</p> : <button className="secondary" onClick={() => run({ type: 'done' })}>انتهيت من التبادل</button>}
       </div>
     </section>
   );

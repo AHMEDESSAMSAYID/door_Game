@@ -67,7 +67,7 @@ export function Final({ view }: { view: GameView }) {
               <ol className="plain moves">
                 {moves.map((b, i) => <li key={i}><Name player={byId(view, b.playerId)} me={me.id} />: {b.kind === 'raise' ? 'رفع' : b.kind === 'switch' ? 'انتقال' : 'دخول'}، باب {num(b.doorId)}، عرض {num(b.amount)}{b.auto && ' (تلقائي)'}</li>)}
               </ol>
-              <p className="hint">صفقات تمت: {num(r.trades.length)}</p>
+              <p className="hint">{view.config.specialKeys && <>صفقات تمت: {num(r.trades.length)}. </>}نظرات بيعت: {num(r.infoSales.length)}.</p>
             </details>
           );
         })}

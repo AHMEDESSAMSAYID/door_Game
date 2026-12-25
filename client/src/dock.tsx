@@ -3,7 +3,7 @@ import type { GameView } from '../../shared/types';
 import { SpecialIcon } from './art';
 import { send } from './net';
 import { keysText, num } from './text';
-import { byId, Name, Sheet, Stepper } from './ui';
+import { byId, Sheet, Stepper } from './ui';
 
 interface Props {
   view: GameView;
@@ -29,26 +29,32 @@ export function InfoDock({ view, selected, clear }: Props) {
   const { busy, run } = useSender();
   const [blocking, setBlocking] = useState(false);
   const done = byId(view, me.id).done;
+  const market = config.infoStep > 0;
+  const door = view.doors.find((d) => d.id === selected);
+  const price = door?.infoPrice ?? config.infoCost;
   const seen = me.inspected.some((i) => i.doorId === selected);
-  const canPay = !me.paidInspectionUsed && me.spendable >= config.infoCost;
+  const canPay = !me.paidInspectionUsed && me.spendable >= price;
   const hasKey = me.specials.includes('info');
-  const waiting = view.players.filter((p) => p.connected && !p.done).length;
+  if (market && view.turnPlayerId !== me.id) {
+    const passed = view.order.indexOf(me.id) < view.order.indexOf(view.turnPlayerId!);
+    return <p>{me.inspected.length ? 'اضغط «بِع نظرة» على الباب إن أردت بيع ما رأيت.' : passed ? 'انتهى دورك. راقب الأسعار، أو انتظر عرضًا من لاعب رأى بطاقة.' : 'دورك قادم. كل نظرة على باب ترفع ثمن النظرة التالية.'}</p>;
+  }
 
   return (
     <>
       {selected === null || seen ? (
-        <p>{seen ? 'رأيت هذه البطاقة. اختر بابًا آخر أو أكمل.' : canPay || hasKey ? 'اضغط على باب لترى بطاقته سرًّا.' : 'استعملت معلومة هذه الجولة.'}</p>
+        <p>{seen ? 'رأيت هذه البطاقة. اختر بابًا آخر أو أكمل.' : canPay || hasKey ? market ? <><b>دورك!</b> اضغط على باب لترى بطاقته سرًّا.</> : 'اضغط على باب لترى بطاقته سرًّا.' : 'استعملت معلومة هذه الجولة.'}</p>
       ) : (
         <div className="row">
           <button className="primary" disabled={busy || !canPay} onClick={() => run({ type: 'inspect', doorId: selected, useKey: false }).then(clear)}>
-            {me.paidInspectionUsed ? 'اشتريت معلومة بالفعل' : `اكشف الباب ${num(selected)} (${config.infoCost ? keysText(config.infoCost) : 'مجانًا'})`}
+            {me.paidInspectionUsed ? 'اشتريت معلومة بالفعل' : me.spendable < price ? `الثمن ${keysText(price)}، ومفاتيحك لا تكفي` : `اكشف الباب ${num(selected)} (${price ? keysText(price) : 'مجانًا'})`}
           </button>
           {hasKey && <button className="secondary" disabled={busy} onClick={() => run({ type: 'inspect', doorId: selected, useKey: true }).then(clear)}><SpecialIcon kind="info" /> استعمل مفتاح المعلومة</button>}
         </div>
       )}
       <div className="row">
         {me.specials.includes('block') && <button className="secondary" onClick={() => setBlocking(true)}><SpecialIcon kind="block" /> احظر لاعبًا</button>}
-        {done ? <p className="hint">أنت جاهز. بقي {num(waiting)}.</p> : <button className={canPay || hasKey ? 'quiet' : 'primary'} onClick={() => run({ type: 'done' })}>انتهيت</button>}
+        {done ? <p className="hint">أنت جاهز.</p> : <button className={canPay || hasKey ? 'quiet' : 'primary'} disabled={busy} onClick={() => run({ type: 'done' })}>{market && !me.paidInspectionUsed ? 'تخطَّ' : 'انتهيت'}</button>}
       </div>
       {blocking && <BlockSheet view={view} onClose={() => setBlocking(false)} />}
     </>
@@ -81,16 +87,12 @@ function FreeEntry({ view, on, set }: { view: GameView; on: boolean; set: (b: bo
   return <label className="switch"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><SpecialIcon kind="freeEntry" size={18} /> دخول مجاني</label>;
 }
 
-function Waiting({ view }: { view: GameView }) {
-  return <p>الدور الآن: <b><Name player={byId(view, view.turnPlayerId!)} me={view.me.id} /></b></p>;
-}
-
 export function SelectionDock({ view, selected, clear }: Props) {
   const { me, config, turnId } = view;
   const [bid, setBid] = useState(0);
   const [free, setFree] = useState(false);
   const { busy, run } = useSender();
-  if (view.turnPlayerId !== me.id) return <Waiting view={view} />;
+  if (view.turnPlayerId !== me.id) return byId(view, me.id).doorId === null ? <p>دورك قادم. فكّر في بابك.</p> : <p>أنت أمام الباب {num(byId(view, me.id).doorId!)}.</p>;
   const useFreeEntry = free && me.specials.includes('freeEntry');
   const max = me.spendable + (useFreeEntry ? config.entryFee : 0);
   if (selected === null) return <p><b>دورك!</b> اضغط على الباب الذي تريده.</p>;
@@ -127,7 +129,7 @@ export function BiddingDock({ view, selected, clear }: Props) {
   const auto = (
     <label className="switch"><input type="checkbox" checked={me.autoPass} disabled={busy} onChange={(e) => run({ type: 'autoPass', on: e.target.checked })} />مرّر أدواري حتى يلحق بي أحد</label>
   );
-  if (view.turnPlayerId !== me.id) return <><Waiting view={view} /><p className="hint">{standing}</p>{auto}</>;
+  if (view.turnPlayerId !== me.id) return <><p>{standing}</p>{auto}</>;
 
   const pass = <button className="secondary" disabled={busy} onClick={() => run({ type: 'pass', turnId }).then(clear)}>مرّر</button>;
   if (moving) {

@@ -38,6 +38,6 @@ for (let i = 0; i < Number(values.count); i++) {
     timer = setTimeout(() => {
       const action = botAction(view, Math.random);
       if (action) socket.emit('action', { id: `${i}-${sent++}`, action }, () => {});
-    }, delay * (0.5 + Math.random()));
+    }, view.pauseMs + delay * (0.5 + Math.random()));
   });
 }

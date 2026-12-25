@@ -33,14 +33,16 @@ describe.each([4, 6, 8, 16])('complete games with %i players', (count) => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 15; seed++) {
       const random = seeded(seed * 1000 + count);
-      const t = new Table(count, { infoStep: seed % 5 === 0 ? 0 : 2 }, [], seed);
+      const t = new Table(count, { infoStep: seed % 5 === 0 ? 0 : 2, specialKeys: seed % 3 !== 0, pause: seed % 4 }, [], seed);
       t.act('a', { type: 'start' });
+      t.now = t.s.opensAt;
       const over = () => t.s.phase === 'finished';
       for (let steps = 0; !over(); steps++) {
         expect(steps).toBeLessThan(20_000);
         const before = t.s.nextId + t.s.turnId;
         let acted = false;
         for (const p of [...t.s.players]) {
+          t.now = Math.max(t.now, t.s.opensAt);
           if (random() < 0.03) t.game.setConnected(p.id, !p.connected, t.now);
           if (!p.connected) continue;
           const action = botAction(t.view(p.id), random);

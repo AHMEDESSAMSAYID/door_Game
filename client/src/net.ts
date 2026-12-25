@@ -16,6 +16,8 @@ interface Store {
   view: GameView | null;
   /** performance.now() at which the current phase or turn ends. */
   endsAt: number | null;
+  /** performance.now() at which the current phase opens for play. */
+  opensAt: number;
   notices: Notice[];
 }
 
@@ -43,7 +45,7 @@ export const invitedCode = new URLSearchParams(location.search).get('room')?.rep
 let seat = readSeat();
 if (seat && invitedCode && seat.code !== invitedCode) seat = null;
 
-let store: Store = { connected: false, resuming: seat !== null, view: null, endsAt: null, notices: [] };
+let store: Store = { connected: false, resuming: seat !== null, view: null, endsAt: null, opensAt: 0, notices: [] };
 const listeners = new Set<() => void>();
 function set(patch: Partial<Store>) {
   store = { ...store, ...patch };
@@ -93,7 +95,8 @@ socket.on('connect', async () => {
 });
 socket.on('disconnect', () => set({ connected: false }));
 socket.on('view', (view: GameView) => {
-  set({ view, endsAt: view.remainingMs === null ? null : performance.now() + view.remainingMs });
+  const now = performance.now();
+  set({ view, endsAt: view.remainingMs === null ? null : now + view.remainingMs, opensAt: view.pauseMs ? now + view.pauseMs : 0 });
 });
 socket.on('removed', () => {
   if (seat) notify('خرجت من الغرفة.');

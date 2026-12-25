@@ -64,7 +64,7 @@ describe('access and reliability', () => {
     later(() => rmSync(dataDir, { recursive: true, force: true }));
     const first = await serve({ dataDir });
     const [host, second] = await room(first.url, 4);
-    await host!.act({ type: 'configure', config: { ...DEFAULT_CONFIG, startingKeys: 40, infoStep: 0 } });
+    await host!.act({ type: 'configure', config: { ...DEFAULT_CONFIG, startingKeys: 40, infoStep: 0, pause: 0 } });
     await host!.act({ type: 'start' });
     await second!.act({ type: 'inspect', doorId: 2, useKey: false });
     await first.close();

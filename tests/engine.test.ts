@@ -15,7 +15,7 @@ describe('setup', () => {
   });
 
   it('builds the 24-card deck with two of each special key', () => {
-    const deck = buildDeck(DEFAULT_CONFIG);
+    const deck = buildDeck({ ...DEFAULT_CONFIG, specialKeys: true });
     expect(deck).toHaveLength(24);
     const count = (key: 'event' | 'special', v: string) => deck.filter((c) => c[key] === v).length;
     expect(['stability', 'boom', 'recession', 'subsidy', 'tax', 'collapse'].map((e) => count('event', e))).toEqual([7, 5, 6, 3, 2, 1]);
@@ -139,6 +139,31 @@ describe('information market', () => {
     expect(t.turn).toBe('b');
     t.act('b', { type: 'done' });
     expect(t.turn).toBe('c');
+  });
+});
+
+describe('pause between phases', () => {
+  it('holds every move, then gives the first player a full turn', () => {
+    const t = new Table(4, { pause: 3, infoStep: 2 }).start();
+    expect(t.view('a')).toMatchObject({ phase: 'info', pauseMs: 3000, remainingMs: 23_000 });
+    expect(t.code('a', { type: 'done' })).toBe('PAUSED');
+    t.now += 3000;
+    expect(t.view('a')).toMatchObject({ pauseMs: 0, remainingMs: 20_000 });
+    for (const id of ['a', 'b', 'c', 'd']) t.act(id, { type: 'done' });
+    expect(t.view('a')).toMatchObject({ phase: 'selection', pauseMs: 3000 });
+  });
+
+  it('gives the next player a full turn when the first one has left', () => {
+    const t = new Table(4, { pause: 3, infoStep: 2 }).start();
+    t.game.leave('a', t.now);
+    t.now += 3000;
+    for (const id of ['b', 'c', 'd']) {
+      while (t.turn !== id) t.expire();
+      t.act(id, { type: 'done' });
+    }
+    expect(t.s.phase).toBe('selection');
+    expect(t.turn).toBe('b'); // the empty seat was played at once
+    expect(t.view('b')).toMatchObject({ pauseMs: 3000, remainingMs: 33_000 });
   });
 });
 

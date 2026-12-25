@@ -20,6 +20,8 @@ export const pointsText = (n: number) => count(n, { one: 'نقطة واحدة', 
 export const playersText = (n: number) => count(n, { one: 'لاعب واحد', two: 'لاعبان', few: 'لاعبين', many: 'لاعبًا' });
 export const doorsText = (n: number) => count(n, { one: 'باب واحد', two: 'بابان', few: 'أبواب', many: 'بابًا' });
 
+export const passesText = (n: number) => count(n, { one: 'تمريرة واحدة', two: 'تمريرتان', few: 'تمريرات', many: 'تمريرة' });
+
 /** Turns ٠-٩ typed on an Arabic keyboard into 0-9 and drops everything else. */
 export const toDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
 

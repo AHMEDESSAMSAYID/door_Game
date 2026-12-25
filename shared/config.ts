@@ -31,6 +31,8 @@ export interface GameConfig {
   /** Base value of door 1, door 2, … Repeats when there are more doors than values. */
   doorValues: number[];
   specialKeys: boolean;
+  /** Seconds everyone waits between phases, while the result of the last one is announced. */
+  pause: number;
   /** How many cards of each event are in the deck. */
   eventCounts: Record<EventKind, number>;
   /** Seconds. `infoTurn`, `selection` and `bidding` are per turn, the rest are per phase. */
@@ -42,10 +44,11 @@ export const DEFAULT_CONFIG: GameConfig = {
   startingKeys: 30,
   entryFee: 1,
   infoCost: 1,
-  infoStep: 0,
+  infoStep: 2,
   doorRatio: 2 / 3,
   doorValues: [20, 30, 40, 20, 30, 40, 50, 50, 30, 40, 50],
-  specialKeys: true,
+  specialKeys: false,
+  pause: 3,
   eventCounts: { stability: 7, boom: 5, recession: 6, subsidy: 3, tax: 2, collapse: 1 },
   timers: {
     trade: 60,
@@ -71,6 +74,7 @@ export const LIMITS = {
   doorValue: [0, 500],
   eventCount: [0, 40],
   timer: [5, 600],
+  pause: [0, 5],
 } as const;
 
 export const TIMER_KEYS = Object.keys(DEFAULT_CONFIG.timers) as (keyof Timers)[];
@@ -116,6 +120,7 @@ export function parseConfig(input: unknown): GameConfig | null {
     doorRatio: num(input.doorRatio, LIMITS.doorRatio, false),
     doorValues: doorValues.map((v) => num(v, LIMITS.doorValue)),
     specialKeys: input.specialKeys,
+    pause: num(input.pause, LIMITS.pause),
     eventCounts: Object.fromEntries(
       EVENT_KINDS.map((k) => [k, num(eventCounts[k], LIMITS.eventCount)]),
     ) as GameConfig['eventCounts'],

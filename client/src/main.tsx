@@ -11,12 +11,12 @@ import { Lobby } from './lobby';
 import { useStore, type Notice } from './net';
 
 function App() {
-  const { view, connected, resuming, endsAt, notices } = useStore();
+  const { view, connected, resuming, endsAt, opensAt, notices } = useStore();
   return (
     <>
       {!connected && <p className="offline" role="status">{resuming || view ? 'نعيد الاتصال بغرفتك…' : 'نتصل بالخادم…'}</p>}
       {view ? (
-        view.phase === 'lobby' ? <Lobby view={view} /> : view.phase === 'finished' ? <Final view={view} /> : <Game view={view} endsAt={endsAt} />
+        view.phase === 'lobby' ? <Lobby view={view} /> : view.phase === 'finished' ? <Final view={view} /> : <Game view={view} endsAt={endsAt} opensAt={opensAt} />
       ) : (
         !resuming && <Home />
       )}

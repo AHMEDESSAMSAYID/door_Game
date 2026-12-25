@@ -16,6 +16,7 @@ const RATIOS = [
   { label: '٣ أرباع', value: 3 / 4 },
   { label: 'باب لكل لاعب', value: 1 },
 ];
+const timerName = (k: (typeof TIMER_KEYS)[number]) => PHASES[k === 'infoTurn' ? 'info' : k].name;
 const close = (a: number, b: number) => Math.abs(a - b) < 0.001;
 
 export function Lobby({ view }: { view: GameView }) {
@@ -59,7 +60,7 @@ export function Lobby({ view }: { view: GameView }) {
       </section>
 
       {isHost ? <Settings config={view.config} players={view.players.length} /> : <Summary config={view.config} players={view.players.length} />}
-      {learning && <Tutorial onClose={() => setLearning(false)} />}
+      {learning && <Tutorial config={view.config} onClose={() => setLearning(false)} />}
     </main>
   );
 }
@@ -109,6 +110,7 @@ function Summary({ config, players }: { config: GameConfig; players: number }) {
         <div><dt>البداية</dt><dd>{keysText(config.startingKeys)}</dd></div>
         <div><dt>رسوم دخول الباب</dt><dd>{keysText(config.entryFee)}</dd></div>
         <div><dt>ثمن المعلومة</dt><dd>{config.infoCost ? keysText(config.infoCost) : 'مجانًا'}</dd></div>
+        {config.infoStep > 0 && <div><dt>زيادة الثمن بعد كل نظرة</dt><dd>{keysText(config.infoStep)}</dd></div>}
         <div><dt>عدد الأبواب</dt><dd>{num(doorCount(Math.max(players, MIN_PLAYERS), config.doorRatio))}</dd></div>
         <div><dt>المفاتيح الخاصة</dt><dd>{config.specialKeys ? 'مفعّلة' : 'متوقفة'}</dd></div>
       </dl>
@@ -140,6 +142,7 @@ function Settings({ config, players }: { config: GameConfig; players: number }) 
       <Row label="مفاتيح البداية"><Stepper label="مفاتيح البداية" step={5} value={draft.startingKeys} min={LIMITS.startingKeys[0]} max={LIMITS.startingKeys[1]} onChange={(startingKeys) => patch({ startingKeys })} /></Row>
       <Row label="رسوم دخول الباب"><Stepper label="رسوم دخول الباب" value={draft.entryFee} min={LIMITS.entryFee[0]} max={LIMITS.entryFee[1]} onChange={(entryFee) => patch({ entryFee })} /></Row>
       <Row label="ثمن المعلومة"><Stepper label="ثمن المعلومة" value={draft.infoCost} min={LIMITS.infoCost[0]} max={LIMITS.infoCost[1]} onChange={(infoCost) => patch({ infoCost })} /></Row>
+      <Row label={<>زيادة الثمن بعد كل نظرة <small>{draft.infoStep ? 'مع بيع المعلومات' : 'ثمن ثابت دون بيع'}</small></>}><Stepper label="زيادة الثمن بعد كل نظرة" value={draft.infoStep} min={LIMITS.infoStep[0]} max={LIMITS.infoStep[1]} onChange={(infoStep) => patch({ infoStep })} /></Row>
       <Row label="المفاتيح الخاصة">
         <label className="switch"><input type="checkbox" checked={draft.specialKeys} onChange={(e) => patch({ specialKeys: e.target.checked })} />{draft.specialKeys ? 'مفعّلة' : 'متوقفة'}</label>
       </Row>
@@ -170,10 +173,11 @@ function Settings({ config, players }: { config: GameConfig; players: number }) 
       </details>
       <details>
         <summary>الوقت بالثواني</summary>
-        <p className="hint">وقت «اختيار الأبواب» و«المزايدة» لكل دور، والباقي للمرحلة كلها.</p>
-        {TIMER_KEYS.filter((k) => k !== 'infoTurn').map((k) => (
-          <Row key={k} label={PHASES[k].name}>
-            <Stepper label={PHASES[k].name} step={5} value={draft.timers[k]} min={LIMITS.timer[0]} max={LIMITS.timer[1]} onChange={(n) => patch({ timers: { ...draft.timers, [k]: n } })} />
+        <Row label="الوقفة بين المراحل"><Stepper label="الوقفة بين المراحل" value={draft.pause} min={LIMITS.pause[0]} max={LIMITS.pause[1]} onChange={(pause) => patch({ pause })} /></Row>
+        <p className="hint">وقت {draft.infoStep > 0 && '«المعلومات» و'}«اختيار الأبواب» و«المزايدة» لكل دور، والباقي للمرحلة كلها.</p>
+        {TIMER_KEYS.filter((k) => k !== (draft.infoStep > 0 ? 'info' : 'infoTurn')).map((k) => (
+          <Row key={k} label={timerName(k)}>
+            <Stepper label={timerName(k)} step={5} value={draft.timers[k]} min={LIMITS.timer[0]} max={LIMITS.timer[1]} onChange={(n) => patch({ timers: { ...draft.timers, [k]: n } })} />
           </Row>
         ))}
       </details>

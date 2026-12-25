@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { expect } from 'vitest';
 import { io, type Socket } from 'socket.io-client';
 import { createApp, type AppOptions } from '../server/app';
+import { DEFAULT_CONFIG, type GameConfig } from '../shared/config';
 import type { Action, GameView } from '../shared/types';
 
 const cleanups: (() => unknown)[] = [];
@@ -60,7 +61,7 @@ export class Client {
   }
 }
 
-export async function room(url: string, count: number) {
+export async function room(url: string, count: number, config: Partial<GameConfig> = {}) {
   const host = new Client(url);
   await host.enter('create', { name: 'لاعب 0', avatar: 0 });
   const clients = [host];
@@ -69,5 +70,6 @@ export async function room(url: string, count: number) {
     expect(await c.enter('join', { code: host.code, name: `لاعب ${i}`, avatar: i })).toMatchObject({ ok: true });
     clients.push(c);
   }
+  await host.act({ type: 'configure', config: { ...DEFAULT_CONFIG, pause: 0, ...config } });
   return clients;
 }
