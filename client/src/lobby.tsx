@@ -171,7 +171,7 @@ function Settings({ config, players }: { config: GameConfig; players: number }) 
       <details>
         <summary>الوقت بالثواني</summary>
         <p className="hint">وقت «اختيار الأبواب» و«المزايدة» لكل دور، والباقي للمرحلة كلها.</p>
-        {TIMER_KEYS.map((k) => (
+        {TIMER_KEYS.filter((k) => k !== 'infoTurn').map((k) => (
           <Row key={k} label={PHASES[k].name}>
             <Stepper label={PHASES[k].name} step={5} value={draft.timers[k]} min={LIMITS.timer[0]} max={LIMITS.timer[1]} onChange={(n) => patch({ timers: { ...draft.timers, [k]: n } })} />
           </Row>

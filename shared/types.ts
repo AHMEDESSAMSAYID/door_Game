@@ -40,6 +40,16 @@ export interface Trade {
   round: number;
 }
 
+/** A guaranteed look at a card the seller has already seen. */
+export interface InfoOffer {
+  id: number;
+  from: string;
+  to: string;
+  doorId: number;
+  price: number;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+}
+
 export interface ChatMessage {
   id: number;
   playerId: string;
@@ -87,6 +97,8 @@ export interface RoundRecord {
   spend: Record<string, RoundSpend>;
   /** Only present after the game ends. */
   trades: Trade[];
+  /** Only present after the game ends. */
+  infoSales: InfoOffer[];
 }
 
 export type LogEntry =
@@ -112,6 +124,9 @@ export type Action =
   | { type: 'offerTrade'; to: string; give: TradeSide; want: TradeSide }
   | { type: 'answerTrade'; tradeId: number; accept: boolean }
   | { type: 'cancelTrade'; tradeId: number }
+  | { type: 'offerInfo'; to: string; doorId: number; price: number }
+  | { type: 'answerInfo'; offerId: number; accept: boolean }
+  | { type: 'cancelInfo'; offerId: number }
   | { type: 'chat'; text: string }
   | { type: 'decide'; decision: Decision }
   | { type: 'voteKey'; playerId: string };
@@ -132,6 +147,10 @@ export interface PublicPlayer {
 export interface PublicDoor {
   id: number;
   value: number;
+  /** What the next look at this card costs. */
+  infoPrice: number;
+  /** How many looks were taken from the market; null when prices are fixed, as it is then secret. */
+  views: number | null;
 }
 
 export interface PublicBlock {
@@ -168,6 +187,7 @@ export interface MyState {
   paidInspectionUsed: boolean;
   autoPass: boolean;
   trades: Trade[];
+  infoOffers: InfoOffer[];
   group: MyGroup | null;
 }
 

@@ -6,6 +6,7 @@ export const MAX_PLAYERS = 16;
 export interface Timers {
   trade: number;
   info: number;
+  infoTurn: number;
   selection: number;
   bidding: number;
   negotiation: number;
@@ -20,6 +21,11 @@ export interface GameConfig {
   startingKeys: number;
   entryFee: number;
   infoCost: number;
+  /**
+   * How much each look raises the price of that door's card. Above zero, players buy
+   * information in turns and may sell what they saw. Zero means a fixed price and no sales.
+   */
+  infoStep: number;
   /** Doors per player. */
   doorRatio: number;
   /** Base value of door 1, door 2, … Repeats when there are more doors than values. */
@@ -27,7 +33,7 @@ export interface GameConfig {
   specialKeys: boolean;
   /** How many cards of each event are in the deck. */
   eventCounts: Record<EventKind, number>;
-  /** Seconds. `selection` and `bidding` are per turn, the rest are per phase. */
+  /** Seconds. `infoTurn`, `selection` and `bidding` are per turn, the rest are per phase. */
   timers: Timers;
 }
 
@@ -36,6 +42,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   startingKeys: 30,
   entryFee: 1,
   infoCost: 1,
+  infoStep: 0,
   doorRatio: 2 / 3,
   doorValues: [20, 30, 40, 20, 30, 40, 50, 50, 30, 40, 50],
   specialKeys: true,
@@ -43,6 +50,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   timers: {
     trade: 60,
     info: 60,
+    infoTurn: 20,
     selection: 30,
     bidding: 25,
     negotiation: 90,
@@ -58,6 +66,7 @@ export const LIMITS = {
   startingKeys: [5, 200],
   entryFee: [1, 5],
   infoCost: [0, 5],
+  infoStep: [0, 5],
   doorRatio: [0.25, 1],
   doorValue: [0, 500],
   eventCount: [0, 40],
@@ -103,6 +112,7 @@ export function parseConfig(input: unknown): GameConfig | null {
     startingKeys: num(input.startingKeys, LIMITS.startingKeys),
     entryFee: num(input.entryFee, LIMITS.entryFee),
     infoCost: num(input.infoCost, LIMITS.infoCost),
+    infoStep: num(input.infoStep, LIMITS.infoStep),
     doorRatio: num(input.doorRatio, LIMITS.doorRatio, false),
     doorValues: doorValues.map((v) => num(v, LIMITS.doorValue)),
     specialKeys: input.specialKeys,

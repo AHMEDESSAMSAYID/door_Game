@@ -10,6 +10,7 @@ import {
   type Decision,
   type DoorResult,
   type GameView,
+  type InfoOffer,
   type LogEntry,
   type Outcome,
   type Phase,
@@ -32,6 +33,7 @@ export const HOST_GRACE_MS = 20_000;
 const IDLE_AFTER = 2;
 const MAX_PENDING_TRADES = 3;
 const MAX_TRADE_SPECIALS = 4;
+const MAX_INFO_PRICE = 200;
 
 interface OwnedSpecial {
   kind: SpecialKind;
@@ -63,6 +65,8 @@ interface Door {
   id: number;
   value: number;
   card: Card;
+  /** Looks taken from the market this round; each one raises the price. */
+  views: number;
 }
 
 interface Group {
@@ -95,6 +99,7 @@ export interface GameState {
   /** Remaining milliseconds while nobody is connected. */
   pausedMs: number | null;
   trades: Trade[];
+  infoOffers: InfoOffer[];
   groups: Group[];
   log: LogEntry[];
   bidLog: BidEntry[];
@@ -145,6 +150,7 @@ export class Game {
         phaseMs: null,
         pausedMs: null,
         trades: [],
+        infoOffers: [],
         groups: [],
         log: [],
         bidLog: [],
@@ -264,7 +270,7 @@ export class Game {
       case 'done':
         return this.done(p, now);
       case 'inspect':
-        return this.inspect(p, a.doorId, a.useKey === true);
+        return this.inspect(p, a.doorId, a.useKey === true, now);
       case 'block':
         return this.block(p, a.targetId, a.doorId);
       case 'protect':
@@ -293,6 +299,12 @@ export class Game {
         return this.answerTrade(p, a.tradeId, a.accept === true);
       case 'cancelTrade':
         return this.cancelTrade(p, a.tradeId);
+      case 'offerInfo':
+        return this.offerInfo(p, a.to, a.doorId, a.price);
+      case 'answerInfo':
+        return this.answerInfo(p, a.offerId, a.accept === true);
+      case 'cancelInfo':
+        return this.cancelInfo(p, a.offerId);
       case 'chat':
         return this.chat(p, a.text);
       case 'decide':
@@ -352,7 +364,7 @@ export class Game {
       x.paidInspectionUsed = false;
       x.spend = emptySpend();
     }
-    Object.assign(s, { phase: 'lobby', round: 0, doors: [], blocks: [], order: [], trades: [], groups: [], log: [], bidLog: [], history: [] });
+    Object.assign(s, { phase: 'lobby', round: 0, doors: [], blocks: [], order: [], trades: [], infoOffers: [], groups: [], log: [], bidLog: [], history: [] });
     s.deadline = null;
     s.phaseMs = null;
   }
@@ -372,10 +384,12 @@ export class Game {
       id: i + 1,
       value: values[i % values.length]!,
       card: deck[i]!,
+      views: 0,
     }));
     const first = (s.round - 1) % s.players.length;
     s.order = [...s.players.slice(first), ...s.players.slice(0, first)].map((p) => p.id);
     s.blocks = [];
+    s.infoOffers = [];
     s.groups = [];
     s.log = [];
     s.bidLog = [];
@@ -396,10 +410,13 @@ export class Game {
     s.phase = phase;
     for (const p of s.players) p.done = false;
     for (const t of s.trades) if (t.status === 'pending') t.status = 'cancelled';
-    if (phase === 'selection' || phase === 'bidding') {
+    if (this.isTurnPhase()) {
       s.passCount = 0;
       this.beginTurn(0, now);
       return;
+    }
+    if (phase === 'negotiation' || phase === 'reveal') {
+      for (const o of s.infoOffers) if (o.status === 'pending') o.status = 'cancelled';
     }
     const seconds = phase === 'lobby' || phase === 'finished' ? null : s.config.timers[phase];
     s.phaseMs = seconds === null ? null : seconds * 1000;
@@ -407,12 +424,13 @@ export class Game {
   }
 
   private isTurnPhase(): boolean {
-    return this.state.phase === 'selection' || this.state.phase === 'bidding';
+    const { phase, config } = this.state;
+    return phase === 'selection' || phase === 'bidding' || (phase === 'info' && config.infoStep > 0);
   }
 
   private turnMs(): number {
     const { phase, config } = this.state;
-    return config.timers[phase === 'selection' ? 'selection' : 'bidding'] * 1000;
+    return config.timers[phase === 'info' ? 'infoTurn' : phase === 'selection' ? 'selection' : 'bidding'] * 1000;
   }
 
   private beginTurn(index: number, now: number): void {
@@ -434,9 +452,9 @@ export class Game {
   private endTurn(p: Player, passed: boolean, now: number, automatic = false): void {
     const s = this.state;
     if (!automatic) p.idleTurns = 0;
-    if (s.phase === 'selection') {
+    if (s.phase !== 'bidding') {
       if (s.turnIndex + 1 < s.order.length) this.beginTurn(s.turnIndex + 1, now);
-      else this.enterPhase('bidding', now);
+      else this.enterPhase(s.phase === 'info' ? 'selection' : 'bidding', now);
       return;
     }
     s.passCount = passed ? s.passCount + 1 : 0;
@@ -446,7 +464,9 @@ export class Game {
 
   private timeoutTurn(p: Player, now: number): void {
     p.idleTurns += 1;
-    if (this.state.phase === 'selection') {
+    if (this.state.phase === 'info') {
+      this.endTurn(p, false, now, true);
+    } else if (this.state.phase === 'selection') {
       this.autoSelect(p);
       this.endTurn(p, false, now, true);
     } else {
@@ -468,6 +488,10 @@ export class Game {
   private done(p: Player, now: number): void {
     this.requirePhase('trade', 'info', 'negotiation', 'reveal', 'results');
     if (this.state.phase === 'negotiation' && !this.groupOf(p.id)) fail('NOT_IN_GROUP');
+    if (this.isTurnPhase()) {
+      this.requireInfoTurn(p);
+      return this.endTurn(p, false, now);
+    }
     p.done = true;
     this.maybeFinishEarly(now);
   }
@@ -475,7 +499,7 @@ export class Game {
   /** Ends an untimed-turn phase once everybody it is waiting for has finished. */
   private maybeFinishEarly(now: number): void {
     const s = this.state;
-    if (!['trade', 'info', 'negotiation', 'reveal', 'results'].includes(s.phase)) return;
+    if (this.isTurnPhase() || !['trade', 'info', 'negotiation', 'reveal', 'results'].includes(s.phase)) return;
     let waiting = s.players.filter((p) => p.connected);
     if (s.phase === 'negotiation') waiting = waiting.filter((p) => this.groupOf(p.id));
     // With nobody to wait for, let the timer run so absent players keep their chance to return.
@@ -558,14 +582,25 @@ export class Game {
 
   // ───────────── Phase 1: information, block, protection ─────────────
 
-  private inspect(p: Player, doorId: number, useKey: boolean): void {
+  private requireInfoTurn(p: Player): void {
+    if (this.state.order[this.state.turnIndex] !== p.id) fail('NOT_YOUR_TURN');
+  }
+
+  /** The price of the next look at a card. Demand raises it. */
+  private infoPrice(door: Door): number {
+    const { infoCost, infoStep } = this.state.config;
+    return infoCost + infoStep * door.views;
+  }
+
+  private inspect(p: Player, doorId: number, useKey: boolean, now: number): void {
     this.requirePhase('info');
-    this.door(doorId);
+    const door = this.door(doorId);
+    if (this.isTurnPhase()) this.requireInfoTurn(p);
     if (p.spend.inspected.includes(doorId)) fail('ALREADY_INSPECTED');
     if (useKey) {
       this.consumeSpecial(p, 'info');
     } else {
-      const cost = this.state.config.infoCost;
+      const cost = this.infoPrice(door);
       if (p.paidInspectionUsed) fail('INSPECTION_USED');
       if (this.spendable(p) < cost) fail('NOT_ENOUGH_KEYS');
       p.keys -= cost;
@@ -573,6 +608,51 @@ export class Game {
       p.paidInspectionUsed = true;
     }
     p.spend.inspected.push(doorId);
+    door.views += 1;
+    // Keep the turn open for anyone who still holds a key that belongs to this phase.
+    if (this.isTurnPhase() && p.paidInspectionUsed && !this.hasSpecial(p, 'info') && !this.hasSpecial(p, 'block')) {
+      this.endTurn(p, false, now);
+    }
+  }
+
+  // ───────────── Selling information ─────────────
+
+  private requireInfoMarket(): void {
+    this.requirePhase('info', 'selection', 'bidding');
+    if (this.state.config.infoStep === 0) fail('WRONG_PHASE');
+  }
+
+  /** The buyer may already know the card. The seller is not told, so nothing leaks. */
+  private offerInfo(p: Player, to: string, doorId: number, price: number): void {
+    const s = this.state;
+    this.requireInfoMarket();
+    if (to === p.id || !s.players.some((x) => x.id === to)) fail('BAD_TARGET');
+    this.door(doorId);
+    if (!p.spend.inspected.includes(doorId)) fail('NOT_SEEN');
+    if (!isInt(price) || price < 0 || price > MAX_INFO_PRICE) fail('BAD_REQUEST');
+    if (s.infoOffers.filter((o) => o.from === p.id && o.status === 'pending').length >= MAX_PENDING_TRADES) fail('TOO_MANY_TRADES');
+    s.infoOffers.push({ id: s.nextId++, from: p.id, to, doorId, price, status: 'pending' });
+  }
+
+  private answerInfo(p: Player, offerId: number, accept: boolean): void {
+    this.requireInfoMarket();
+    const o = this.state.infoOffers.find((x) => x.id === offerId && x.to === p.id && x.status === 'pending');
+    if (!o) fail('TRADE_GONE');
+    if (!accept) {
+      o.status = 'declined';
+      return;
+    }
+    if (p.spend.inspected.includes(o.doorId)) fail('ALREADY_INSPECTED');
+    if (this.spendable(p) < o.price) fail('NOT_ENOUGH_KEYS');
+    this.transfer(p, this.player(o.from), { specials: [], keys: o.price });
+    p.spend.inspected.push(o.doorId);
+    o.status = 'accepted';
+  }
+
+  private cancelInfo(p: Player, offerId: number): void {
+    const o = this.state.infoOffers.find((x) => x.id === offerId && x.from === p.id && x.status === 'pending');
+    if (!o) fail('TRADE_GONE');
+    o.status = 'cancelled';
   }
 
   private isBlocked(playerId: string, doorId: number): boolean {
@@ -867,6 +947,7 @@ export class Game {
       points,
       spend: Object.fromEntries(s.players.map((p) => [p.id, p.spend])),
       trades: s.trades.filter((t) => t.round === s.round && t.status === 'accepted'),
+      infoSales: s.infoOffers.filter((o) => o.status === 'accepted'),
     });
     this.enterPhase('reveal', now);
   }
@@ -911,7 +992,7 @@ export class Game {
         bid: p.bid,
         done: s.phase === 'decision' ? Boolean(this.groupOf(p.id)?.decisions[p.id]) : p.done,
       })),
-      doors: s.doors.map(({ id, value }) => ({ id, value })),
+      doors: s.doors.map((d) => ({ id: d.id, value: d.value, infoPrice: this.infoPrice(d), views: s.config.infoStep > 0 ? d.views : null })),
       blocks: s.blocks,
       order: s.order,
       turnPlayerId: this.isTurnPhase() ? s.order[s.turnIndex]! : null,
@@ -931,6 +1012,7 @@ export class Game {
         ...r,
         spend: over ? r.spend : { [playerId]: r.spend[playerId]! },
         trades: over ? r.trades : [],
+        infoSales: over ? r.infoSales : [],
       })),
       winners: over ? s.players.filter((p) => p.score === best).map((p) => p.id) : [],
       me: {
@@ -944,6 +1026,7 @@ export class Game {
         paidInspectionUsed: me.paidInspectionUsed,
         autoPass: me.autoPass,
         trades: s.trades.filter((t) => t.round === s.round && (t.from === playerId || t.to === playerId)),
+        infoOffers: s.infoOffers.filter((o) => o.from === playerId || o.to === playerId),
         group: group
           ? {
               doorId: group.doorId,

@@ -25,6 +25,7 @@ describe('access and reliability', () => {
     const { url } = await serve();
     const [host, second] = await room(url, 4);
     await host!.act({ type: 'start' });
+    await host!.act({ type: 'done' }); // hands the information turn to the second player
     const action: Action = { type: 'inspect', doorId: 1, useKey: false };
     expect(await second!.act(action, 'same')).toEqual({ ok: true });
     expect(await second!.act(action, 'same')).toEqual({ ok: true });
@@ -63,7 +64,7 @@ describe('access and reliability', () => {
     later(() => rmSync(dataDir, { recursive: true, force: true }));
     const first = await serve({ dataDir });
     const [host, second] = await room(first.url, 4);
-    await host!.act({ type: 'configure', config: { ...DEFAULT_CONFIG, startingKeys: 40 } });
+    await host!.act({ type: 'configure', config: { ...DEFAULT_CONFIG, startingKeys: 40, infoStep: 0 } });
     await host!.act({ type: 'start' });
     await second!.act({ type: 'inspect', doorId: 2, useKey: false });
     await first.close();

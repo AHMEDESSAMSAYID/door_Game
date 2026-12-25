@@ -33,7 +33,7 @@ describe.each([4, 6, 8, 16])('complete games with %i players', (count) => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 15; seed++) {
       const random = seeded(seed * 1000 + count);
-      const t = new Table(count, {}, [], seed);
+      const t = new Table(count, { infoStep: seed % 5 === 0 ? 0 : 2 }, [], seed);
       t.act('a', { type: 'start' });
       const over = () => t.s.phase === 'finished';
       for (let steps = 0; !over(); steps++) {
@@ -72,7 +72,7 @@ describe.each([4, 6, 8, 16])('complete games with %i players', (count) => {
       const best = Math.max(...players.map((p) => p.score));
       expect(t.view('a').winners).toEqual(players.filter((p) => p.score === best).map((p) => p.id));
     }
-    for (const used of ['inspect', 'select', 'raise', 'switch', 'pass', 'decide', 'voteKey', 'offerTrade', 'answerTrade', 'block', 'chat']) {
+    for (const used of ['inspect', 'select', 'raise', 'switch', 'pass', 'decide', 'voteKey', 'offerTrade', 'answerTrade', 'block', 'chat', 'offerInfo', 'answerInfo']) {
       expect(seen, `${used} was never exercised`).toContain(used);
     }
   });

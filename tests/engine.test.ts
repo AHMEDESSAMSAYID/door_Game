@@ -76,6 +76,72 @@ describe('information', () => {
   });
 });
 
+describe('information market', () => {
+  const rising = (step = 2, cards = plain) => new Table(4, { infoStep: step }, cards).start();
+  const look = (doorId: number) => ({ type: 'inspect', doorId, useKey: false }) as const;
+
+  it.each([[2, [1, 3, 5]], [3, [1, 4, 7]]])('raises the price by %i per look, taken in turns', (step, prices) => {
+    const t = rising(step);
+    expect(t.code('b', look(1))).toBe('NOT_YOUR_TURN');
+    const paid: number[] = [];
+    for (const id of ['a', 'b', 'c']) {
+      expect(t.view(id).doors.map((d) => d.infoPrice).slice(1)).toEqual([1, 1]); // other doors stay cheap
+      t.act(id, look(1)); // buying ends the turn
+      paid.push(30 - t.p(id).keys);
+    }
+    expect(paid).toEqual(prices);
+    expect(t.view('d').doors[0]).toMatchObject({ views: 3 });
+    expect(JSON.stringify(t.view('d'))).not.toContain('"card"');
+    t.act('d', { type: 'done' });
+    expect(t.s.phase).toBe('selection');
+  });
+
+  it('keeps the number of looks secret when the price is fixed', () => {
+    const t = new Table(4).start();
+    t.act('b', look(1));
+    expect(t.view('a').doors[0]).toMatchObject({ infoPrice: 1, views: null });
+    expect(t.code('b', { type: 'offerInfo', to: 'a', doorId: 1, price: 1 })).toBe('WRONG_PHASE');
+  });
+
+  it('sells a guaranteed look, privately and without moving the market price', () => {
+    const t = rising(2, [card('collapse'), card('boom'), card('tax')]);
+    t.act('a', look(1));
+    expect(t.code('a', { type: 'offerInfo', to: 'c', doorId: 2, price: 2 })).toBe('NOT_SEEN');
+    expect(t.code('a', { type: 'offerInfo', to: 'c', doorId: 1, price: -2 })).toBe('BAD_REQUEST');
+    t.act('a', { type: 'offerInfo', to: 'c', doorId: 1, price: 2 });
+    const offerId = t.s.infoOffers[0]!.id;
+    expect(t.view('b').me.infoOffers).toEqual([]);
+    expect(t.code('b', { type: 'answerInfo', offerId, accept: true })).toBe('TRADE_GONE');
+    expect(JSON.stringify(t.view('c'))).not.toContain('collapse"}'); // the offer does not show the card
+    t.act('c', { type: 'answerInfo', offerId, accept: true });
+    expect(t.view('c').me).toMatchObject({ keys: 28, inspected: [{ doorId: 1, card: { event: 'collapse' } }] });
+    expect(t.p('a').keys).toBe(31);
+    expect(t.view('b').doors[0]).toMatchObject({ infoPrice: 3, views: 1 });
+    t.act('c', { type: 'offerInfo', to: 'd', doorId: 1, price: 1 }); // what was bought can be sold on
+  });
+
+  it('never lets a buyer spend reserved or escrowed keys, and closes with the bidding', () => {
+    const t = rising();
+    t.act('a', look(1));
+    for (const id of ['b', 'c', 'd']) t.act(id, { type: 'done' });
+    t.choose({ a: [1, 0], b: [2, 24], c: [3, 0], d: [3, 1] });
+    t.act('a', { type: 'offerInfo', to: 'b', doorId: 1, price: 2 }); // b has one spendable key
+    expect(t.code('b', { type: 'answerInfo', offerId: t.s.infoOffers[0]!.id, accept: true })).toBe('NOT_ENOUGH_KEYS');
+    t.passAll();
+    expect(t.s.infoOffers[0]!.status).toBe('cancelled');
+  });
+
+  it('moves on when an information turn times out, and waits for a block key', () => {
+    const t = rising().give('b', 'block');
+    t.expire();
+    expect(t.turn).toBe('b');
+    t.act('b', look(1));
+    expect(t.turn).toBe('b');
+    t.act('b', { type: 'done' });
+    expect(t.turn).toBe('c');
+  });
+});
+
 describe('doors and bidding', () => {
   it('charges a non-refundable fee and keeps one key per remaining round', () => {
     const t = new Table(4).start().allDone();

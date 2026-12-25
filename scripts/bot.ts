@@ -24,15 +24,27 @@ export function botAction(v: GameView, random: () => number): Action | null {
     return null;
   };
 
+  if (v.config.infoStep > 0 && ['info', 'selection', 'bidding'].includes(v.phase)) {
+    const offer = me.infoOffers.find((o) => o.to === me.id && o.status === 'pending');
+    if (offer) {
+      const worthIt = !me.inspected.some((i) => i.doorId === offer.doorId) && offer.price <= Math.min(me.spendable, 4);
+      return { type: 'answerInfo', offerId: offer.id, accept: worthIt && random() < 0.7 };
+    }
+    if (me.inspected.length && !me.infoOffers.some((o) => o.from === me.id) && random() < 0.4) {
+      return { type: 'offerInfo', to: pick(others).id, doorId: pick(me.inspected).doorId, price: 1 + upTo(3) };
+    }
+  }
+
   switch (v.phase) {
     case 'trade':
       return trade() ?? (self.done ? null : { type: 'done' });
     case 'info': {
-      if (self.done) return null;
+      if (self.done || (v.turnPlayerId && v.turnPlayerId !== me.id)) return null;
       const unseen = v.doors.filter((d) => !me.inspected.some((i) => i.doorId === d.id));
       if (unseen.length && me.specials.includes('info')) return { type: 'inspect', doorId: pick(unseen).id, useKey: true };
-      if (unseen.length && !me.paidInspectionUsed && me.spendable >= v.config.infoCost && random() < 0.6) {
-        return { type: 'inspect', doorId: pick(unseen).id, useKey: false };
+      const affordable = unseen.filter((d) => d.infoPrice <= Math.min(me.spendable, 5));
+      if (affordable.length && !me.paidInspectionUsed && random() < 0.6) {
+        return { type: 'inspect', doorId: pick(affordable).id, useKey: false };
       }
       if (me.specials.includes('block')) {
         const target = pick(others);
