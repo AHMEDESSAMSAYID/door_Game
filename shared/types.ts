@@ -1,0 +1,196 @@
+export const EVENT_KINDS = ['stability', 'boom', 'recession', 'subsidy', 'tax', 'collapse'] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+
+export const SPECIAL_KINDS = ['block', 'protection', 'info', 'freeEntry'] as const;
+export type SpecialKind = (typeof SPECIAL_KINDS)[number];
+
+export interface Card {
+  event: EventKind;
+  special: SpecialKind | null;
+}
+
+export type Phase =
+  | 'lobby'
+  | 'trade'
+  | 'info'
+  | 'selection'
+  | 'bidding'
+  | 'negotiation'
+  | 'decision'
+  | 'keyVote'
+  | 'reveal'
+  | 'results'
+  | 'finished';
+
+export type Decision = 'split' | 'take';
+export type Outcome = 'empty' | 'single' | 'split' | 'takeOne' | 'bust';
+
+export interface TradeSide {
+  specials: SpecialKind[];
+  keys: number;
+}
+
+export interface Trade {
+  id: number;
+  from: string;
+  to: string;
+  give: TradeSide;
+  want: TradeSide;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  round: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  playerId: string;
+  text: string;
+}
+
+export interface BidEntry {
+  playerId: string;
+  kind: 'enter' | 'raise' | 'switch' | 'pass';
+  doorId: number;
+  amount: number;
+  auto: boolean;
+}
+
+export interface DoorResult {
+  doorId: number;
+  base: number;
+  card: Card;
+  finalValue: number;
+  bids: { playerId: string; bid: number }[];
+  winners: string[];
+  outcome: Outcome;
+  decisions: Record<string, Decision>;
+  payouts: Record<string, number>;
+  keyTo: string | null;
+  keyAgreed: boolean;
+}
+
+/** Spending detail. Private to its owner until the game is over. */
+export interface RoundSpend {
+  info: number;
+  entry: number;
+  bid: number;
+  tradeNet: number;
+  inspected: number[];
+  keysAfter: number;
+}
+
+export interface RoundRecord {
+  round: number;
+  doors: DoorResult[];
+  bidLog: BidEntry[];
+  points: Record<string, number>;
+  /** Only the viewer's own entry is present while the game is running. */
+  spend: Record<string, RoundSpend>;
+  /** Only present after the game ends. */
+  trades: Trade[];
+}
+
+export type LogEntry =
+  | { id: number; kind: 'block'; by: string; target: string; doorId: number }
+  | { id: number; kind: 'protect'; by: string; doorId: number }
+  | { id: number; kind: 'bid'; entry: BidEntry }
+  | { id: number; kind: 'freeEntry'; by: string };
+
+export type Action =
+  | { type: 'configure'; config: unknown }
+  | { type: 'kick'; playerId: string }
+  | { type: 'start' }
+  | { type: 'rematch' }
+  | { type: 'done' }
+  | { type: 'inspect'; doorId: number; useKey: boolean }
+  | { type: 'block'; targetId: string; doorId: number }
+  | { type: 'protect'; blockId: number }
+  | { type: 'select'; doorId: number; bid: number; useFreeEntry: boolean; turnId: number }
+  | { type: 'raise'; amount: number; turnId: number }
+  | { type: 'switch'; doorId: number; bid: number; useFreeEntry: boolean; turnId: number }
+  | { type: 'pass'; turnId: number }
+  | { type: 'autoPass'; on: boolean }
+  | { type: 'offerTrade'; to: string; give: TradeSide; want: TradeSide }
+  | { type: 'answerTrade'; tradeId: number; accept: boolean }
+  | { type: 'cancelTrade'; tradeId: number }
+  | { type: 'chat'; text: string }
+  | { type: 'decide'; decision: Decision }
+  | { type: 'voteKey'; playerId: string };
+
+export interface PublicPlayer {
+  id: string;
+  name: string;
+  avatar: number;
+  connected: boolean;
+  left: boolean;
+  isHost: boolean;
+  score: number;
+  doorId: number | null;
+  bid: number;
+  done: boolean;
+}
+
+export interface PublicDoor {
+  id: number;
+  value: number;
+}
+
+export interface PublicBlock {
+  id: number;
+  by: string;
+  target: string;
+  doorId: number;
+  cancelled: boolean;
+}
+
+export interface PublicGroup {
+  doorId: number;
+  playerIds: string[];
+  /** Filled once every decision has been collected. */
+  decisions: Record<string, Decision> | null;
+  outcome: Outcome | null;
+}
+
+export interface MyGroup {
+  doorId: number;
+  messages: ChatMessage[];
+  decision: Decision | null;
+  votes: Record<string, string>;
+}
+
+export interface MyState {
+  id: string;
+  keys: number;
+  escrow: number;
+  reserve: number;
+  spendable: number;
+  specials: SpecialKind[];
+  inspected: { doorId: number; card: Card }[];
+  paidInspectionUsed: boolean;
+  autoPass: boolean;
+  trades: Trade[];
+  group: MyGroup | null;
+}
+
+export interface GameView {
+  code: string;
+  phase: Phase;
+  round: number;
+  config: import('./config').GameConfig;
+  players: PublicPlayer[];
+  doors: PublicDoor[];
+  blocks: PublicBlock[];
+  /** Player ids in this round's turn order. */
+  order: string[];
+  turnPlayerId: string | null;
+  turnId: number;
+  passCount: number;
+  /** Milliseconds left in the phase or turn; null when untimed. */
+  remainingMs: number | null;
+  phaseMs: number | null;
+  paused: boolean;
+  groups: PublicGroup[];
+  log: LogEntry[];
+  history: RoundRecord[];
+  winners: string[];
+  me: MyState;
+}

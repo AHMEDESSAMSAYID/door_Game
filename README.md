@@ -1,0 +1,108 @@
+# الأبواب والمفاتيح — Doors & Keys
+
+A real-time browser game for 4–16 players about bidding, bluffing and hidden information. Arabic, right-to-left, designed for phones. No accounts.
+
+React + TypeScript · Node.js + Express · Socket.IO · server-authoritative rules
+
+## Run it
+
+Needs Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev        # client on http://localhost:5173, server on :3000
+```
+
+Production build:
+
+```bash
+npm run build
+npm start          # everything on http://localhost:3000
+```
+
+To play from phones on the same Wi-Fi, open `http://<your computer's IP>:3000`.
+
+### Fill a room with simulated players
+
+You need four players to start. Create a room, then:
+
+```bash
+npm run bots -- --room 123456 --count 3
+npm run bots -- --room 123456 --count 3 --url https://your-app.up.railway.app
+```
+
+## Test it
+
+```bash
+npm run typecheck
+npm test
+```
+
+| File | Covers |
+| --- | --- |
+| `tests/engine.test.ts` | Each rule: deck, fees, reserve, bidding, switching, negotiation, special keys, trades, timeouts |
+| `tests/simulation.test.ts` | 15 complete games each with 4, 6, 8 and 16 players; key conservation, privacy and scores checked after every action |
+| `tests/full-games.test.ts` | A complete game over real Socket.IO connections with 4, 6, 8 and 16 clients, including dropped connections |
+| `tests/server.test.ts` | Room access, repeated and malformed messages, rate limits, kicking, server restart |
+
+## Deploy to Railway
+
+1. In Railway choose **New Project → Deploy from GitHub repo** and pick this repository.
+2. If the game is in a subfolder, set **Settings → Root Directory** to it (`/doors-and-keys`). For Railway to read `railway.json` there, set **Config-as-code path** to `/doors-and-keys/railway.json`.
+3. Under **Variables** add `TRUST_PROXY=1`. `PORT` is set by Railway.
+4. Under **Settings → Networking** choose **Generate Domain**, then share that address.
+5. Optional: to keep running games through restarts and deployments, attach a **Volume** mounted at `/data` and add `DATA_DIR=/data`.
+
+Keep it at **one replica**: rooms live in the memory of one process.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `3000` | Port to listen on |
+| `DATA_DIR` | none | Folder for saving rooms. Without it, a restart ends all games |
+| `TRUST_PROXY` | off | Set to `1` only behind a proxy that appends the visitor's address to `X-Forwarded-For` |
+
+Any Docker host works too:
+
+```bash
+docker build -t doors-and-keys .
+docker run -p 3000:3000 -v doors-data:/data -e DATA_DIR=/data doors-and-keys
+```
+
+## How it is organised
+
+| Path | Role |
+| --- | --- |
+| `shared/` | Types, configuration and its validation, event effects, deck, error texts |
+| `server/engine.ts` | All rules, as a state machine with no network or timers of its own |
+| `server/rooms.ts` | Rooms, timers, duplicate-action protection, saving |
+| `server/app.ts` | Express and Socket.IO, access checks, rate limits |
+| `client/src/` | The interface. It shows what the server sends and decides nothing |
+| `scripts/` | Simulated players |
+
+Each player receives a view built for them by `Game.viewFor`. Hidden cards, other players' keys, private chats, unrevealed decisions and trades between others are left out of it, so they never reach the browser.
+
+## Rules the brief left open
+
+These are the choices made. They are good things to question while playtesting.
+
+| Question | Choice |
+| --- | --- |
+| Which cards carry special keys? | Stability: Block, Information. Boom: Information. Recession: Protection, Free Entry, Block. Tax: Free Entry. Collapse: Protection. Weak events carry more keys (`shared/economy.ts`) |
+| What does an inspection show? | The whole card: the event and any special key |
+| Information key and the one-per-round limit | The key gives an extra inspection on top of the paid one |
+| Can a bid be zero? | Yes, so a player with no spare keys can still play. A lone zero bid wins the door |
+| Turn order | Door choice and bidding go turn by turn. The first player rotates each round |
+| Entry fee above one | The reserve is one entry fee per remaining round |
+| Block | Played during the information phase and visible to all. It cannot take away a player's last open door |
+| Protection | Usable until bidding ends |
+| Trades | Must include at least one special key. Terms are visible only to the two players until the game ends |
+| Two or more Take All | Nobody receives the special key either |
+| Voting on the special key | Every group that splits votes, even when there is no key, so the question gives nothing away |
+| Tie for first place | Shared win. Leftover keys are worth nothing |
+
+### Absent players
+
+- A disconnected player, or one who missed two turns in a row, gets 10-second turns until they act again.
+- Missed door choice: a random door among the least crowded, with a zero bid. Missed bid: pass. Missed decision: Split.
+- If everybody disconnects, the clock stops until someone returns. Empty rooms are deleted after six hours.
+- If the host is away for 20 seconds, the role moves to another connected player.
