@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { DEFAULT_CONFIG, type GameConfig } from '../../shared/config';
+import { gain } from '../../shared/economy';
 import { SPECIAL_KINDS } from '../../shared/types';
 import { Avatar, EventIcon, House, SpecialIcon } from './art';
-import { keysText, num, pointsText, SPECIALS } from './text';
+import { keysText, num, pct, signed, SPECIALS } from './text';
 import { Sheet, Stepper } from './ui';
 
 /** Small exercises, following the room's rules. Each one must be tried before moving on. */
@@ -28,20 +29,20 @@ export function Tutorial({ onClose, config = DEFAULT_CONFIG }: { onClose: () => 
 
 type StepProps = { done: () => void; config: GameConfig };
 
-function Goal({ done }: StepProps) {
+function Goal({ done, config: { entryFee } }: StepProps) {
   const [picked, setPicked] = useState<number | null>(null);
   return (
     <>
-      <h3>الهدف: أكبر عدد من النقاط</h3>
-      <p>لكل باب قيمة مكتوبة عليه. من يفوز بالباب يأخذ قيمته نقاطًا. اختر بابًا:</p>
+      <h3>الهدف: أكثر المفاتيح في النهاية</h3>
+      <p>المفاتيح هي مالك وهي نتيجتك. على كل باب نسبة مئوية: هي ما تكسبه على المفاتيح التي تضعها فيه. معك ١٠ مفاتيح، فأين تضعها؟</p>
       <div className="mini-street">
         {[[1, 20], [2, 30], [3, 40]].map(([id, value]) => (
-          <button key={id} className="door-pick" aria-pressed={picked === id} onClick={() => { setPicked(id!); done(); }}>
-            <House id={id!} /><b>{num(value!)}</b>
+          <button key={id} className="door-pick" aria-pressed={picked === value} onClick={() => { setPicked(value!); done(); }}>
+            <House id={id!} /><b>{pct(value!)}</b>
           </button>
         ))}
       </div>
-      {picked && <p className="answer">الوقوف أمام أي باب يكلّفك مفتاحًا واحدًا لا يعود إليك. وفي كل جولة يجب أن تقف أمام باب.</p>}
+      {picked && <p className="answer">إن بقيت النسبة كما هي، تعود إليك {keysText(10 + picked / 10)} بدل ١٠. لكن الباب قد يخسر أيضًا، وكلما زادت نسبته زادت خسارته. والوقوف أمام أي باب يكلّفك {keysText(entryFee)} في كل جولة.</p>}
     </>
   );
 }
@@ -51,28 +52,27 @@ function Information({ done, config: { infoCost, infoStep } }: StepProps) {
   return (
     <>
       <h3>المعلومة سلاح</h3>
-      <p>وراء كل باب بطاقة حدث تغيّر قيمته. يمكنك في كل جولة أن تدفع لترى بطاقة واحدة.{infoStep > 0 && ` أول من ينظر إلى الباب يدفع ${num(infoCost)}، والثاني ${num(infoCost + infoStep)}، والثالث ${num(infoCost + 2 * infoStep)}.`}</p>
+      <p>وراء كل باب بطاقة حدث تغيّر نسبته. يمكنك في كل جولة أن تدفع لترى بطاقة واحدة.{infoStep > 0 && ` أول من ينظر إلى الباب يدفع ${num(infoCost)}، والثاني ${num(infoCost + infoStep)}، والثالث ${num(infoCost + 2 * infoStep)}.`}</p>
       <div className="mini-street one"><House id={3} open={seen} inside={<EventIcon kind="recession" size={40} />} /></div>
       {seen
-        ? <p className="answer">ركود! الباب الذي قيمته ٤٠ يساوي ٢٠ فقط. أنت وحدك تعرف، ولك أن تخبر الآخرين بالحقيقة أو بغيرها.{infoStep > 0 && ' ويمكنك أن تبيع نظرة مضمونة على البطاقة، بالثمن الذي تتفقان عليه.'}</p>
+        ? <p className="answer">ركود! باب {pct(40)} صار يخسر {pct(40)}: من يضع فيه ١٠ مفاتيح تعود إليه ٦. أنت وحدك تعرف، ولك أن تخبر الآخرين بالحقيقة أو بغيرها.{infoStep > 0 && ' ويمكنك أن تبيع نظرة مضمونة على البطاقة، بالثمن الذي تتفقان عليه.'}</p>
         : <button className="secondary" onClick={() => { setSeen(true); done(); }}>ادفع وانظر</button>}
     </>
   );
 }
 
 function Bidding({ done }: StepProps) {
-  const [bid, setBid] = useState(3);
+  const [bid, setBid] = useState(10);
   const [sent, setSent] = useState<number | null>(null);
   return (
     <>
       <h3>زايد على الباب</h3>
-      <p><Avatar id={3} size={28} /> كريم يعرض {keysText(5)} على بابك، وعرضك {num(3)}. ارفع عرضك:</p>
-      <div className="row"><Stepper label="عرضك" value={bid} min={3} max={12} onChange={setBid} /><button className="secondary" disabled={bid === 3} onClick={() => { setSent(bid); done(); }}>ارفع العرض</button></div>
+      <p><Avatar id={3} size={28} /> كريم يعرض {keysText(20)} على بابك، وعرضك {num(10)}. ارفع عرضك:</p>
+      <div className="row"><Stepper label="عرضك" value={bid} min={10} max={50} snap={10} onChange={setBid} /><button className="secondary" disabled={bid < 20} onClick={() => { setSent(bid); done(); }}>ارفع العرض</button></div>
       {sent !== null && (
         <p className="answer">
-          {sent > 5 ? `أنت الأعلى. إن لم يرفع أحد فستدفع ${keysText(sent)} وتفوز. ولا يمكنك ترك الباب ما دمت الأعلى.`
-            : sent === 5 ? 'تعادلتما! إذا انتهت المزايدة هكذا فستتفاوضان على النقاط، وكل منكما يدفع عرضه.'
-              : 'ما زال كريم أعلى. إن خسرت فسيعود إليك عرضك كاملًا، لكن رسوم الدخول لا تعود. ويمكنك الانتقال إلى باب آخر برسوم جديدة.'}
+          {sent > 20 ? `أنت الأعلى. إن لم يرفع أحد فستستثمر ${keysText(sent)} في الباب، وتعود إليك زائدة أو ناقصة. أما كريم فيسترد عرضه كاملًا.`
+            : 'تعادلتما! إذا انتهت المزايدة هكذا، فستتفاوضان على نتيجة الباب.'} رسوم الدخول لا تعود. ومن يسبقه غيره يستطيع الانتقال إلى باب آخر برسوم جديدة.
         </p>
       )}
     </>
@@ -81,22 +81,22 @@ function Bidding({ done }: StepProps) {
 
 function Dilemma({ done }: StepProps) {
   const [mine, setMine] = useState<'split' | 'take' | null>(null);
-  const [theirs, setTheirs] = useState<'split' | 'take'>('split');
-  const choose = (d: 'split' | 'take') => { setMine(d); setTheirs(Math.random() < 0.5 ? 'split' : 'take'); done(); };
-  const result = mine === 'split' ? (theirs === 'split' ? 20 : 0) : theirs === 'split' ? 40 : 0;
+  const [other, setOther] = useState<{ take: boolean; rate: number }>({ take: false, rate: 40 });
+  const choose = (d: 'split' | 'take') => { setMine(d); setOther({ take: Math.random() < 0.5, rate: Math.random() < 0.5 ? 40 : -40 }); done(); };
+  const result = mine === 'split' ? (other.take ? 0 : gain(10, other.rate)) : other.take ? -10 : gain(10, other.rate, 2);
   return (
     <>
       <h3>تقاسم أم استحواذ؟</h3>
-      <p>تعادلت مع سلمى على باب قيمته ٤٠. تتحدثان، ثم يختار كل منكما سرًّا:</p>
+      <p>وضعت أنت وسلمى ١٠ مفاتيح لكل منكما على باب {pct(40)}. تتحدثان، ثم يختار كل منكما سرًّا:</p>
       <div className="row">
         <button className="secondary" aria-pressed={mine === 'split'} onClick={() => choose('split')}>تقاسم</button>
         <button className="secondary" aria-pressed={mine === 'take'} onClick={() => choose('take')}>استحواذ</button>
       </div>
-      {mine && <p className="answer">سلمى اختارت {theirs === 'split' ? 'التقاسم' : 'الاستحواذ'}. نصيبك {pointsText(result)}.</p>}
+      {mine && <p className="answer">سلمى اختارت {other.take ? 'الاستحواذ' : 'التقاسم'}، والباب {other.rate > 0 ? 'ربح' : 'خسر'} {pct(40)}. نتيجتك: <b>{signed(result)}</b>.</p>}
       <ul className="plain">
-        <li>الجميع تقاسم: توزّع النقاط بالتساوي.</li>
-        <li>واحد فقط استحوذ: يأخذها كلها.</li>
-        <li>اثنان أو أكثر استحوذوا: لا أحد يأخذ شيئًا.</li>
+        <li>الجميع تقاسم: لكل واحد نتيجة عرضه.</li>
+        <li>واحد فقط استحوذ: له نتيجة الباب كله، ربحًا أو خسارة، ويسترد الباقون عروضهم كما هي.</li>
+        <li>اثنان أو أكثر استحوذوا: كل من استحوذ يخسر عرضه كله.</li>
       </ul>
     </>
   );
@@ -126,7 +126,7 @@ function Saving() {
         <div><dt>متاح</dt><dd>ما تستطيع صرفه الآن</dd></div>
         <div><dt>محجوز</dt><dd>رسوم الجولات القادمة</dd></div>
       </dl>
-      <p>المفاتيح الباقية في النهاية لا تُحسب نقاطًا، فاصرفها بحكمة قبل الجولة الأخيرة.</p>
+      <p>وأقصى ما تخسره في أي باب هو عرضك فيه. ولست مجبرًا على الاستثمار: ضع صفرًا وانتظر جولة أفضل.</p>
     </>
   );
 }

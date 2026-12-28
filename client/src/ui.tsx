@@ -3,9 +3,10 @@ import type { GameView, PublicPlayer } from '../../shared/types';
 import { Avatar } from './art';
 import { num, toDigits } from './text';
 
-export function Stepper(p: { value: number; min: number; max: number; step?: number; label: string; onChange: (n: number) => void; disabled?: boolean }) {
-  const step = p.step ?? 1;
-  const clamp = (n: number) => Math.min(p.max, Math.max(p.min, n));
+export function Stepper(p: { value: number; min: number; max: number; step?: number; /** Only multiples of this are allowed. */ snap?: number; label: string; onChange: (n: number) => void; disabled?: boolean }) {
+  const step = p.step ?? p.snap ?? 1;
+  const snap = p.snap ?? 1;
+  const clamp = (n: number) => Math.min(p.max, Math.max(p.min, Math.floor(n / snap) * snap));
   return (
     <div className="stepper" role="group" aria-label={p.label}>
       <button type="button" aria-label="أقل" disabled={p.disabled || p.value <= p.min} onClick={() => p.onChange(clamp(p.value - step))}>−</button>

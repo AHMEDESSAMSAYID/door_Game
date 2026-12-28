@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyEvent, buildDeck } from '../shared/economy';
 import { DEFAULT_CONFIG, doorCount, parseConfig } from '../shared/config';
 import { ABSENT_TURN_MS } from '../server/engine';
+import type { Card } from '../shared/types';
 import { card, Table } from './helpers';
 
 const plain = [card('stability'), card('stability'), card('stability')];
@@ -11,21 +12,21 @@ describe('setup', () => {
     expect([4, 5, 6, 8, 12, 15, 16].map((n) => doorCount(n, 2 / 3))).toEqual([3, 4, 4, 6, 8, 10, 11]);
     const t = new Table(16).start();
     expect(t.s.doors.map((d) => d.value)).toEqual([20, 30, 40, 20, 30, 40, 50, 50, 30, 40, 50]);
-    expect(t.s.players.every((p) => p.keys === 30 && p.score === 0)).toBe(true);
+    expect(t.s.players.every((p) => p.keys === 30 && p.score === 30)).toBe(true);
   });
 
   it('builds the 24-card deck with two of each special key', () => {
     const deck = buildDeck({ ...DEFAULT_CONFIG, specialKeys: true });
     expect(deck).toHaveLength(24);
     const count = (key: 'event' | 'special', v: string) => deck.filter((c) => c[key] === v).length;
-    expect(['stability', 'boom', 'recession', 'subsidy', 'tax', 'collapse'].map((e) => count('event', e))).toEqual([7, 5, 6, 3, 2, 1]);
+    expect(['stability', 'boom', 'recession', 'subsidy', 'tax', 'collapse'].map((e) => count('event', e))).toEqual([6, 4, 8, 2, 2, 2]);
     expect(['block', 'protection', 'info', 'freeEntry'].map((k) => count('special', k))).toEqual([2, 2, 2, 2]);
     expect(buildDeck({ ...DEFAULT_CONFIG, specialKeys: false }).every((c) => c.special === null)).toBe(true);
   });
 
   it('applies each event', () => {
-    expect((['stability', 'boom', 'recession', 'subsidy', 'tax', 'collapse'] as const).map((e) => applyEvent(50, e))).toEqual([50, 100, 25, 60, 40, 0]);
-    expect(applyEvent(5, 'tax')).toBe(0);
+    expect((['stability', 'boom', 'recession', 'subsidy', 'tax', 'collapse'] as const).map((e) => applyEvent(50, e))).toEqual([50, 100, -50, 60, 40, -100]);
+    expect(applyEvent(60, 'collapse')).toBe(-100); // a bid can be lost only once
   });
 
   it('limits start and settings to the host, and to valid values', () => {
@@ -36,7 +37,7 @@ describe('setup', () => {
     expect(t.code('a', { type: 'configure', config: { ...DEFAULT_CONFIG, rounds: 99 } })).toBe('BAD_CONFIG');
     expect(parseConfig({ ...DEFAULT_CONFIG, entryFee: 0.5 })).toBeNull();
     expect(parseConfig({ ...DEFAULT_CONFIG, timers: { info: NaN } })).toBeNull();
-    const poor = new Table(4, { startingKeys: 5, entryFee: 2 });
+    const poor = new Table(4, { startingKeys: 10, entryFee: 3 });
     expect(poor.code('a', { type: 'start' })).toBe('CONFIG_KEYS');
     const noCards = { stability: 1, boom: 0, recession: 0, subsidy: 0, tax: 0, collapse: 0 };
     expect(new Table(4, { eventCounts: noCards }).code('a', { type: 'start' })).toBe('CONFIG_DECK');
@@ -198,9 +199,9 @@ describe('doors and bidding', () => {
     expect(t.p('b')).toMatchObject({ keys: 28, bid: 4, doorId: 2 }); // two entry fees, old bid returned
     t.passAll();
     expect(t.s.phase).toBe('reveal');
-    // Winners pay; c was outbid and gets the bid back.
-    expect(['a', 'b', 'c', 'd'].map((id) => t.p(id).keys)).toEqual([21, 24, 29, 29]);
-    expect(['a', 'b', 'c', 'd'].map((id) => t.p(id).score)).toEqual([20, 30, 0, 40]);
+    // a gains 20% of 8 and b 30% of 4, rounded towards zero; c was outbid and d put nothing in.
+    expect(['a', 'b', 'c', 'd'].map((id) => t.p(id).keys)).toEqual([30, 29, 29, 29]);
+    expect(t.s.history[0]!.net).toEqual({ a: 0, b: -1, c: -1, d: -1 });
   });
 
   it('ends only when every player passes in a row', () => {
@@ -233,9 +234,9 @@ describe('doors and bidding', () => {
   });
 });
 
-/** a, b and c tie on door 1 (value 20); d is alone on door 3. */
+/** a, b and c tie on door 1 (20%); d is alone on door 3. */
 function tied(cards = plain, config = {}) {
-  return new Table(4, config, cards).start().choose({ a: [1, 2], b: [1, 2], c: [1, 2], d: [3, 0] }).passAll();
+  return new Table(4, config, cards).start().choose({ a: [1, 2], b: [1, 2], c: [1, 2], d: [3, 1] }).passAll();
 }
 
 describe('negotiation', () => {
@@ -258,24 +259,66 @@ describe('negotiation', () => {
     expect(t.code('d', { type: 'decide', decision: 'split' })).toBe('NOT_IN_GROUP');
   });
 
+  /** a, b and c each put 10 of 100 keys into door 1. */
+  const pact = (event: Card['event'], doorValues = [20]) =>
+    new Table(4, { startingKeys: 100, specialKeys: false, doorValues }, [card(event)])
+      .start().choose({ a: [1, 10], b: [1, 10], c: [1, 10], d: [3, 0] }).passAll().allDoneTied();
+
   it.each([
-    [['split', 'split', 'split'], [6, 6, 6], 'split'],
-    [['split', 'take', 'split'], [0, 20, 0], 'takeOne'],
-    [['take', 'take', 'split'], [0, 0, 0], 'bust'],
-  ] as const)('%j pays %j', (choices, points, outcome) => {
-    const t = tied(plain, { specialKeys: false }).allDoneTied();
+    ['stability', ['split', 'split', 'split'], [2, 2, 2], 'split'],
+    ['recession', ['split', 'split', 'split'], [-2, -2, -2], 'split'],
+    ['stability', ['split', 'take', 'split'], [0, 6, 0], 'takeOne'],
+    ['recession', ['split', 'take', 'split'], [0, -6, 0], 'takeOne'],
+    ['boom', ['take', 'take', 'split'], [-10, -10, 0], 'bust'],
+    ['recession', ['take', 'take', 'take'], [-10, -10, -10], 'bust'],
+  ] as const)('%s with %j changes keys by %j', (event, choices, gains, outcome) => {
+    const t = pact(event);
+    expect(t.view('a').me).toMatchObject({ keys: 89, invested: 10 });
     (['a', 'b', 'c'] as const).forEach((id, i) => t.act(id, { type: 'decide', decision: choices[i]! }));
     expect(t.s.phase).toBe('reveal');
-    expect(['a', 'b', 'c'].map((id) => t.p(id).score)).toEqual(points);
+    expect(['a', 'b', 'c'].map((id) => t.p(id).keys - 99)).toEqual(gains);
     expect(t.s.history[0]!.doors[0]!.outcome).toBe(outcome);
-    expect(['a', 'b', 'c'].map((id) => t.p(id).keys)).toEqual([27, 27, 27]); // every tied leader paid
+  });
+
+  it('never costs more than the bid', () => {
+    const t = pact('collapse', [40]); // -80% of three bids would be -24
+    t.act('a', { type: 'decide', decision: 'take' });
+    t.expire();
+    expect(t.s.history[0]!.doors[0]!.payouts).toEqual({ a: -10, b: 0, c: 0 });
   });
 
   it('counts a missing decision as a split', () => {
-    const t = tied(plain, { specialKeys: false }).allDoneTied();
+    const t = pact('stability');
     t.act('a', { type: 'decide', decision: 'take' });
     t.expire();
-    expect(t.p('a').score).toBe(20);
+    expect(t.p('a').score).toBe(105);
+  });
+
+  it('is skipped when the tie is at zero', () => {
+    const t = new Table(4, {}, plain).start().choose({ a: [1, 0], b: [1, 0], c: [2, 1], d: [3, 1] }).passAll();
+    expect(t.s.phase).toBe('reveal');
+    expect(t.s.history[0]!.doors[0]).toMatchObject({ outcome: 'empty', payouts: {}, winners: [] });
+  });
+});
+
+describe('one currency', () => {
+  it('pays 40% of the bid, or takes it, with the default settings', () => {
+    for (const [event, keys] of [['stability', 99], ['boom', 103], ['recession', 91], ['collapse', 87]] as const) {
+      const t = new Table(4, { ...DEFAULT_CONFIG, pause: 0 }, [card(event), card(event), card(event)]).start();
+      expect(t.view('a').me).toMatchObject({ keys: 100, reserve: 25, spendable: 75 });
+      t.choose({ a: [1, 0], b: [2, 0], c: [3, 10], d: [2, 0] }).passAll();
+      expect(t.p('c')).toMatchObject({ keys, score: keys }); // 100, less an entry fee of 5
+      expect(t.view('a').players[2]!.score).toBe(keys);
+    }
+  });
+
+  it('takes bids only in steps', () => {
+    const t = new Table(4, { ...DEFAULT_CONFIG, pause: 0 }).start().allDone();
+    expect(t.play('a', { type: 'select', doorId: 1, bid: 15 })).toBe('BID_STEP');
+    for (const id of ['a', 'b', 'c', 'd']) t.play(id, { type: 'select', doorId: 1, bid: 10 });
+    expect(t.play('a', { type: 'raise', amount: 25 })).toBe('BID_STEP');
+    expect(t.play('a', { type: 'raise', amount: 80 })).toBe('NOT_ENOUGH_KEYS');
+    expect(t.play('a', { type: 'raise', amount: 70 })).toBeNull();
   });
 });
 
@@ -300,7 +343,7 @@ describe('special keys', () => {
 
   it('otherwise gives it to the lowest score, then the earliest in turn order', () => {
     const t = tied(rich).allDoneTied();
-    Object.assign(t.p('a'), { score: 10 });
+    Object.assign(t.p('a'), { score: 40 });
     for (const id of ['a', 'b', 'c']) t.act(id, { type: 'decide', decision: 'split' });
     t.expire();
     expect(t.s.history[0]!.doors[0]).toMatchObject({ keyTo: 'b', keyAgreed: false });
@@ -351,7 +394,7 @@ describe('trading', () => {
     expect(t.code('b', { type: 'answerTrade', tradeId: id, accept: true })).toBe('TRADE_GONE');
     t.act('d', { type: 'answerTrade', tradeId: id, accept: true });
     expect(t.view('a').me).toMatchObject({ specials: ['info'], keys: 30 });
-    expect(t.view('d').me).toMatchObject({ specials: ['block'], keys: 26 });
+    expect(t.view('d').me).toMatchObject({ specials: ['block'], keys: 25 });
     expect(t.code('d', { type: 'answerTrade', tradeId: id, accept: true })).toBe('TRADE_GONE');
   });
 
@@ -388,7 +431,7 @@ describe('trading', () => {
 
   it('opens before information once someone holds a key', () => {
     const t = new Table(4, {}, [card('stability', 'info')]).start();
-    t.choose({ a: [1, 0], b: [2, 0], c: [3, 1], d: [3, 0] }).passAll().allDone().allDone();
+    t.choose({ a: [1, 1], b: [2, 0], c: [3, 1], d: [3, 0] }).passAll().allDone().allDone();
     expect(t.s.phase).toBe('trade');
   });
 });

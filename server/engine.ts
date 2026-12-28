@@ -1,4 +1,4 @@
-import { applyEvent, buildDeck } from '../shared/economy';
+import { applyEvent, buildDeck, gain } from '../shared/economy';
 import { configProblem, DEFAULT_CONFIG, doorCount, MAX_PLAYERS, MIN_PLAYERS, parseConfig, type GameConfig } from '../shared/config';
 import { GameError, type ErrorCode } from '../shared/errors';
 import {
@@ -33,7 +33,7 @@ export const HOST_GRACE_MS = 20_000;
 const IDLE_AFTER = 2;
 const MAX_PENDING_TRADES = 3;
 const MAX_TRADE_SPECIALS = 4;
-const MAX_INFO_PRICE = 200;
+const MAX_INFO_PRICE = 1000;
 
 interface OwnedSpecial {
   kind: SpecialKind;
@@ -109,7 +109,7 @@ export interface GameState {
   nextId: number;
 }
 
-const emptySpend = (): RoundSpend => ({ info: 0, entry: 0, bid: 0, tradeNet: 0, inspected: [], keysAfter: 0 });
+const emptySpend = (): RoundSpend => ({ info: 0, entry: 0, bid: 0, gain: 0, tradeNet: 0, inspected: [], keysAfter: 0 });
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 
@@ -354,7 +354,7 @@ export class Game {
     if (s.players.length < MIN_PLAYERS) fail('NEED_PLAYERS');
     const problem = configProblem(s.config, s.players.length);
     if (problem) fail(problem);
-    for (const x of s.players) x.keys = s.config.startingKeys;
+    for (const x of s.players) x.keys = x.score = s.config.startingKeys;
     this.startRound(now);
   }
 
@@ -705,6 +705,7 @@ export class Game {
     this.door(doorId);
     if (this.isBlocked(p.id, doorId)) fail('DOOR_BLOCKED');
     if (!isInt(bid) || bid < 0) fail('BAD_REQUEST');
+    if (bid % config.bidStep !== 0) fail('BID_STEP');
     if (useFreeEntry && !this.hasSpecial(p, 'freeEntry')) fail('NO_SPECIAL');
     const fee = useFreeEntry ? 0 : config.entryFee;
     if (p.keys - fee - bid < (config.rounds - round) * config.entryFee) fail('NOT_ENOUGH_KEYS');
@@ -728,6 +729,7 @@ export class Game {
   private raise(p: Player, amount: number): void {
     if (!isInt(amount)) fail('BAD_REQUEST');
     if (amount <= p.bid) fail('BID_TOO_LOW');
+    if (amount % this.state.config.bidStep !== 0) fail('BID_STEP');
     if (amount - p.bid > this.spendable(p)) fail('NOT_ENOUGH_KEYS');
     this.setBid(p, amount);
     this.logBid(p, 'raise', false);
@@ -751,12 +753,16 @@ export class Game {
     }
   }
 
+  /** Highest bidders at a door. A zero bid puts nothing in, so it leads nothing. */
+  private leaders(doorId: number): Player[] {
+    const top = this.topBid(doorId);
+    return this.state.players.filter((p) => p.doorId === doorId && p.bid === top && top > 0);
+  }
+
   private closeBidding(now: number): void {
     const s = this.state;
     for (const door of s.doors) {
-      const here = s.players.filter((p) => p.doorId === door.id);
-      const top = this.topBid(door.id);
-      const winners = here.filter((p) => p.bid === top);
+      const winners = this.leaders(door.id);
       for (const p of winners) {
         p.keys -= p.bid;
         p.spend.bid = p.bid;
@@ -893,13 +899,11 @@ export class Game {
 
   private settleRound(now: number): void {
     const s = this.state;
-    const points: Record<string, number> = Object.fromEntries(s.players.map((p) => [p.id, 0]));
     const awards: { p: Player; kind: SpecialKind }[] = [];
 
     const doors = s.doors.map((door): DoorResult => {
       const here = s.players.filter((p) => p.doorId === door.id);
-      const top = this.topBid(door.id);
-      const winners = here.filter((p) => p.bid === top);
+      const winners = this.leaders(door.id);
       const group = s.groups.find((g) => g.doorId === door.id);
       const outcome: Outcome = group?.outcome ?? (winners.length === 1 ? 'single' : 'empty');
       const finalValue = applyEvent(door.value, door.card.event);
@@ -911,9 +915,16 @@ export class Game {
             ? winners.filter((p) => group!.decisions[p.id] === 'take')
             : [];
       const payouts: Record<string, number> = {};
-      for (const p of paid) {
-        payouts[p.id] = Math.floor(finalValue / paid.length);
-        points[p.id]! += payouts[p.id]!;
+      for (const p of winners) {
+        const took = group?.decisions[p.id] === 'take';
+        payouts[p.id] =
+          outcome === 'takeOne'
+            ? took ? gain(p.bid, finalValue, winners.length) : 0
+            : outcome === 'bust'
+              ? took ? -p.bid : 0
+              : gain(p.bid, finalValue);
+        p.spend.gain = payouts[p.id]!;
+        p.keys += p.bid + p.spend.gain;
       }
 
       let keyTo: Player | null = null;
@@ -940,8 +951,10 @@ export class Game {
     });
 
     for (const { p, kind } of awards) p.specials.push({ kind, earnedRound: s.round });
+    const net: Record<string, number> = {};
     for (const p of s.players) {
-      p.score += points[p.id]!;
+      net[p.id] = p.keys - p.score;
+      p.score = p.keys;
       p.bid = 0;
       p.spend.keysAfter = p.keys;
     }
@@ -949,7 +962,7 @@ export class Game {
       round: s.round,
       doors,
       bidLog: s.bidLog,
-      points,
+      net,
       spend: Object.fromEntries(s.players.map((p) => [p.id, p.spend])),
       trades: s.trades.filter((t) => t.round === s.round && t.status === 'accepted'),
       infoSales: s.infoOffers.filter((o) => o.status === 'accepted'),
@@ -1025,6 +1038,7 @@ export class Game {
         id: me.id,
         keys: me.keys,
         escrow: this.escrow(me),
+        invested: ['negotiation', 'decision', 'keyVote'].includes(s.phase) ? me.spend.bid : 0,
         reserve: s.phase === 'lobby' ? 0 : this.reserve(me),
         spendable: s.phase === 'lobby' ? 0 : this.spendable(me),
         specials: me.specials.map((k) => k.kind),

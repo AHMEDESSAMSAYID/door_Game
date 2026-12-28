@@ -1,3 +1,4 @@
+import { applyEvent } from '../shared/economy';
 import { SPECIAL_KINDS, type Action, type GameView } from '../shared/types';
 
 /**
@@ -11,7 +12,14 @@ export function botAction(v: GameView, random: () => number): Action | null {
   const upTo = (max: number) => Math.floor(random() * (max + 1));
   const others = v.players.filter((p) => p.id !== me.id);
   const blocked = (playerId: string) => v.blocks.filter((b) => b.target === playerId && !b.cancelled).map((b) => b.doorId);
-  const roundsLeft = v.config.rounds - v.round + 1;
+  const step = v.config.bidStep;
+  const whole = (n: number) => Math.max(0, Math.floor(n / step) * step);
+  /** A cautious share of the wallet, or most of it behind a door known to pay. */
+  const budget = whole(me.spendable * (0.2 + random() * 0.3));
+  const known = (doorId: number) => {
+    const seen = me.inspected.find((i) => i.doorId === doorId);
+    return seen ? applyEvent(v.doors.find((d) => d.id === doorId)!.value, seen.card.event) : null;
+  };
 
   const trade = (): Action | null => {
     const incoming = me.trades.find((t) => t.to === me.id && t.status === 'pending');
@@ -27,11 +35,11 @@ export function botAction(v: GameView, random: () => number): Action | null {
   if (v.config.infoStep > 0 && ['info', 'selection', 'bidding'].includes(v.phase)) {
     const offer = me.infoOffers.find((o) => o.to === me.id && o.status === 'pending');
     if (offer) {
-      const worthIt = !me.inspected.some((i) => i.doorId === offer.doorId) && offer.price <= Math.min(me.spendable, 4);
+      const worthIt = !me.inspected.some((i) => i.doorId === offer.doorId) && offer.price <= Math.min(me.spendable, v.config.infoCost + v.config.infoStep);
       return { type: 'answerInfo', offerId: offer.id, accept: worthIt && random() < 0.7 };
     }
     if (me.inspected.length && !me.infoOffers.some((o) => o.from === me.id) && random() < 0.4) {
-      return { type: 'offerInfo', to: pick(others).id, doorId: pick(me.inspected).doorId, price: 1 + upTo(3) };
+      return { type: 'offerInfo', to: pick(others).id, doorId: pick(me.inspected).doorId, price: 1 + upTo(v.config.infoCost + v.config.infoStep) };
     }
   }
 
@@ -42,7 +50,7 @@ export function botAction(v: GameView, random: () => number): Action | null {
       if (self.done || (v.turnPlayerId && v.turnPlayerId !== me.id)) return null;
       const unseen = v.doors.filter((d) => !me.inspected.some((i) => i.doorId === d.id));
       if (unseen.length && me.specials.includes('info')) return { type: 'inspect', doorId: pick(unseen).id, useKey: true };
-      const affordable = unseen.filter((d) => d.infoPrice <= Math.min(me.spendable, 5));
+      const affordable = unseen.filter((d) => d.infoPrice <= Math.min(me.spendable, v.config.infoCost + 2 * v.config.infoStep));
       if (affordable.length && !me.paidInspectionUsed && random() < 0.6) {
         return { type: 'inspect', doorId: pick(affordable).id, useKey: false };
       }
@@ -61,15 +69,22 @@ export function botAction(v: GameView, random: () => number): Action | null {
       const { turnId } = v;
       const open = v.doors.filter((d) => !blocked(me.id).includes(d.id) && d.id !== self.doorId);
       const useFreeEntry = me.specials.includes('freeEntry');
-      const budget = Math.ceil(me.spendable / roundsLeft);
-      if (v.phase === 'selection') return { type: 'select', doorId: pick(open).id, bid: upTo(budget), useFreeEntry, turnId };
+      if (v.phase === 'selection') {
+        const good = open.filter((d) => (known(d.id) ?? 0) > 0);
+        const unknown = open.filter((d) => known(d.id) === null);
+        const door = pick(good.length && random() < 0.8 ? good : unknown.length ? unknown : open);
+        const rate = known(door.id);
+        const bid = rate === null ? budget : rate > 0 ? whole(me.spendable * 0.7) : 0;
+        return { type: 'select', doorId: door.id, bid, useFreeEntry, turnId };
+      }
       const top = Math.max(...v.players.filter((p) => p.doorId === self.doorId).map((p) => p.bid));
       if (self.bid < top) {
         const match = top - self.bid;
-        if (match <= Math.min(budget, me.spendable)) return { type: 'raise', amount: random() < 0.5 && match < me.spendable ? top + 1 : top, turnId };
+        const rate = known(self.doorId!);
+        if (rate === null ? match <= budget : rate > 0 && match <= me.spendable) return { type: 'raise', amount: random() < 0.5 && match + step <= me.spendable ? top + step : top, turnId };
         const refunded = me.spendable + self.bid - (useFreeEntry ? 0 : v.config.entryFee);
         if (open.length && refunded >= 0 && random() < 0.6) {
-          return { type: 'switch', doorId: pick(open).id, bid: upTo(Math.min(refunded, budget)), useFreeEntry, turnId };
+          return { type: 'switch', doorId: pick(open).id, bid: Math.min(whole(refunded), budget), useFreeEntry, turnId };
         }
       }
       return { type: 'pass', turnId };
@@ -82,7 +97,8 @@ export function botAction(v: GameView, random: () => number): Action | null {
       return { type: 'done' };
     }
     case 'decision':
-      return me.group && !me.group.decision ? { type: 'decide', decision: random() < 0.65 ? 'split' : 'take' } : null;
+      if (!me.group || me.group.decision) return null;
+      return { type: 'decide', decision: random() < ((known(me.group.doorId) ?? 1) < 0 ? 0 : 0.35) ? 'take' : 'split' };
     case 'keyVote': {
       const group = v.groups.find((g) => g.playerIds.includes(me.id));
       if (group?.outcome !== 'split' || me.group!.votes[me.id]) return null;

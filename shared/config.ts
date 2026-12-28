@@ -26,9 +26,11 @@ export interface GameConfig {
    * information in turns and may sell what they saw. Zero means a fixed price and no sales.
    */
   infoStep: number;
+  /** Every bid is a multiple of this, which keeps the percentages whole. */
+  bidStep: number;
   /** Doors per player. */
   doorRatio: number;
-  /** Base value of door 1, door 2, … Repeats when there are more doors than values. */
+  /** Percentage written on door 1, door 2, … Repeats when there are more doors than values. */
   doorValues: number[];
   specialKeys: boolean;
   /** Seconds everyone waits between phases, while the result of the last one is announced. */
@@ -41,15 +43,16 @@ export interface GameConfig {
 
 export const DEFAULT_CONFIG: GameConfig = {
   rounds: 5,
-  startingKeys: 30,
-  entryFee: 1,
-  infoCost: 1,
-  infoStep: 2,
+  startingKeys: 100,
+  entryFee: 5,
+  infoCost: 5,
+  infoStep: 5,
+  bidStep: 10,
   doorRatio: 2 / 3,
   doorValues: [20, 30, 40, 20, 30, 40, 50, 50, 30, 40, 50],
   specialKeys: false,
   pause: 3,
-  eventCounts: { stability: 7, boom: 5, recession: 6, subsidy: 3, tax: 2, collapse: 1 },
+  eventCounts: { stability: 6, boom: 4, recession: 8, subsidy: 2, tax: 2, collapse: 2 },
   timers: {
     trade: 60,
     info: 60,
@@ -66,12 +69,13 @@ export const DEFAULT_CONFIG: GameConfig = {
 
 export const LIMITS = {
   rounds: [1, 10],
-  startingKeys: [5, 200],
-  entryFee: [1, 5],
-  infoCost: [0, 5],
-  infoStep: [0, 5],
+  startingKeys: [10, 1000],
+  entryFee: [1, 50],
+  infoCost: [0, 50],
+  infoStep: [0, 50],
+  bidStep: [1, 50],
   doorRatio: [0.25, 1],
-  doorValue: [0, 500],
+  doorValue: [0, 100],
   eventCount: [0, 40],
   timer: [5, 600],
   pause: [0, 5],
@@ -117,6 +121,7 @@ export function parseConfig(input: unknown): GameConfig | null {
     entryFee: num(input.entryFee, LIMITS.entryFee),
     infoCost: num(input.infoCost, LIMITS.infoCost),
     infoStep: num(input.infoStep, LIMITS.infoStep),
+    bidStep: num(input.bidStep, LIMITS.bidStep),
     doorRatio: num(input.doorRatio, LIMITS.doorRatio, false),
     doorValues: doorValues.map((v) => num(v, LIMITS.doorValue)),
     specialKeys: input.specialKeys,

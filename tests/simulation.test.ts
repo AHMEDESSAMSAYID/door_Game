@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { applyEvent } from '../shared/economy';
-import { doorCount } from '../shared/config';
+import { DEFAULT_CONFIG, doorCount } from '../shared/config';
 import { botAction } from '../scripts/bot';
 import { seeded, Table } from './helpers';
 
 /** Rules that must hold after every single action, whatever the players do. */
 function checkInvariants(t: Table) {
   const { players, round, config, phase, doors, history } = t.s;
-  const spent = { info: 0, entry: 0, bid: 0 };
+  const spent = { info: 0, entry: 0, gain: 0 };
   const settled = history.at(-1)?.round === round;
-  for (const r of history) for (const x of Object.values(r.spend)) for (const k of ['info', 'entry', 'bid'] as const) spent[k] += x[k];
-  if (!settled) for (const p of players) for (const k of ['info', 'entry', 'bid'] as const) spent[k] += p.spend[k];
+  for (const r of history) for (const x of Object.values(r.spend)) for (const k of ['info', 'entry', 'gain'] as const) spent[k] += x[k];
+  if (!settled) for (const p of players) for (const k of ['info', 'entry', 'gain'] as const) spent[k] += p.spend[k];
 
   let total = 0;
   for (const p of players) {
-    total += p.keys;
     const v = t.view(p.id);
+    total += p.keys + v.me.invested;
+    expect(p.bid % config.bidStep).toBe(0);
     expect(v.me.keys).toBeGreaterThanOrEqual(v.me.escrow + (phase === 'finished' ? 0 : v.me.reserve));
     if (['bidding', 'negotiation', 'decision', 'keyVote'].includes(phase)) expect(p.doorId).not.toBeNull();
     // Privacy: no session tokens, and before the reveal only cards this player paid to see.
@@ -24,7 +25,7 @@ function checkInvariants(t: Table) {
     if (!settled) expect((JSON.stringify({ ...v, history: [] }).match(/"event":/g) ?? []).length).toBe(p.spend.inspected.length);
     if (phase !== 'finished') for (const r of v.history) expect(Object.keys(r.spend)).toEqual([p.id]);
   }
-  expect(total).toBe(players.length * config.startingKeys - spent.info - spent.entry - spent.bid);
+  expect(total).toBe(players.length * config.startingKeys - spent.info - spent.entry + spent.gain);
   expect(doors).toHaveLength(doorCount(players.length, config.doorRatio));
 }
 
@@ -33,7 +34,7 @@ describe.each([4, 6, 8, 16])('complete games with %i players', (count) => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 15; seed++) {
       const random = seeded(seed * 1000 + count);
-      const t = new Table(count, { infoStep: seed % 5 === 0 ? 0 : 2, specialKeys: seed % 3 !== 0, pause: seed % 4 }, [], seed);
+      const t = new Table(count, { ...(seed % 2 ? DEFAULT_CONFIG : {}), infoStep: seed % 5 === 0 ? 0 : 2, specialKeys: seed % 3 !== 0, pause: seed % 4 }, [], seed);
       t.act('a', { type: 'start' });
       t.now = t.s.opensAt;
       const over = () => t.s.phase === 'finished';
@@ -62,11 +63,11 @@ describe.each([4, 6, 8, 16])('complete games with %i players', (count) => {
 
       const { history, players } = t.s;
       expect(history).toHaveLength(5);
-      for (const p of players) expect(p.score).toBe(history.reduce((sum, r) => sum + r.points[p.id]!, 0));
+      for (const p of players) expect([p.score, p.keys]).toEqual(Array(2).fill(history.reduce((sum, r) => sum + r.net[p.id]!, t.s.config.startingKeys)));
       for (const r of history) {
         for (const d of r.doors) {
           expect(d.finalValue).toBe(applyEvent(d.base, d.card.event));
-          expect(Object.values(d.payouts).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(d.finalValue);
+          for (const [id, won] of Object.entries(d.payouts)) expect(won).toBeGreaterThanOrEqual(-d.bids.find((b) => b.playerId === id)!.bid);
           const top = Math.max(...d.bids.map((b) => b.bid), 0);
           for (const id of d.winners) expect(d.bids.find((b) => b.playerId === id)!.bid).toBe(top);
         }

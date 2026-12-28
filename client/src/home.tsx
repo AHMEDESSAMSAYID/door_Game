@@ -26,7 +26,7 @@ export function Home() {
           {[1, 2, 3, 4, 5].map((id) => <House key={id} id={id} open={id === 3} inside={id === 3 ? <span className="gold">؟</span> : undefined} />)}
         </div>
         <h1>الأبواب والمفاتيح</h1>
-        <p>وراء كل باب قيمة، وحدث لا يعرفه إلا من دفع ليراه. زايد، وفاوض، واجمع أكبر عدد من النقاط.</p>
+        <p>استثمر مفاتيحك في باب، فتعود إليك زائدة أو ناقصة. وراء كل باب حدث لا يعرفه إلا من دفع ليراه. صاحب أكثر المفاتيح يفوز.</p>
         <button className="secondary" onClick={() => setLearning(true)}>تعلّم اللعب في دقيقتين</button>
       </header>
 

@@ -66,13 +66,16 @@ export interface BidEntry {
 
 export interface DoorResult {
   doorId: number;
+  /** Percentage written on the door. */
   base: number;
   card: Card;
+  /** Percentage after the event; negative is a loss. */
   finalValue: number;
   bids: { playerId: string; bid: number }[];
   winners: string[];
   outcome: Outcome;
   decisions: Record<string, Decision>;
+  /** Keys gained or lost by each leading bidder, on top of getting the bid back. */
   payouts: Record<string, number>;
   keyTo: string | null;
   keyAgreed: boolean;
@@ -82,7 +85,9 @@ export interface DoorResult {
 export interface RoundSpend {
   info: number;
   entry: number;
+  /** Put into the door. It comes back at the reveal together with `gain`. */
   bid: number;
+  gain: number;
   tradeNet: number;
   inspected: number[];
   keysAfter: number;
@@ -92,7 +97,8 @@ export interface RoundRecord {
   round: number;
   doors: DoorResult[];
   bidLog: BidEntry[];
-  points: Record<string, number>;
+  /** How each player's keys changed over the whole round. */
+  net: Record<string, number>;
   /** Only the viewer's own entry is present while the game is running. */
   spend: Record<string, RoundSpend>;
   /** Only present after the game ends. */
@@ -138,6 +144,7 @@ export interface PublicPlayer {
   connected: boolean;
   left: boolean;
   isHost: boolean;
+  /** Keys held when the last round ended. The most keys win. */
   score: number;
   doorId: number | null;
   bid: number;
@@ -146,6 +153,7 @@ export interface PublicPlayer {
 
 export interface PublicDoor {
   id: number;
+  /** Percentage written on the door. */
   value: number;
   /** What the next look at this card costs. */
   infoPrice: number;
@@ -180,6 +188,8 @@ export interface MyState {
   id: string;
   keys: number;
   escrow: number;
+  /** Keys inside a door between the end of bidding and the reveal; not counted in `keys`. */
+  invested: number;
   reserve: number;
   spendable: number;
   specials: SpecialKind[];

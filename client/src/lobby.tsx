@@ -111,6 +111,7 @@ function Summary({ config, players }: { config: GameConfig; players: number }) {
         <div><dt>رسوم دخول الباب</dt><dd>{keysText(config.entryFee)}</dd></div>
         <div><dt>ثمن المعلومة</dt><dd>{config.infoCost ? keysText(config.infoCost) : 'مجانًا'}</dd></div>
         {config.infoStep > 0 && <div><dt>زيادة الثمن بعد كل نظرة</dt><dd>{keysText(config.infoStep)}</dd></div>}
+        <div><dt>العروض من مضاعفات</dt><dd>{num(config.bidStep)}</dd></div>
         <div><dt>عدد الأبواب</dt><dd>{num(doorCount(Math.max(players, MIN_PLAYERS), config.doorRatio))}</dd></div>
         <div><dt>المفاتيح الخاصة</dt><dd>{config.specialKeys ? 'مفعّلة' : 'متوقفة'}</dd></div>
       </dl>
@@ -139,10 +140,11 @@ function Settings({ config, players }: { config: GameConfig; players: number }) 
     <section className="panel settings">
       <h2>إعدادات اللعبة</h2>
       <Row label="عدد الجولات"><Stepper label="عدد الجولات" value={draft.rounds} min={LIMITS.rounds[0]} max={LIMITS.rounds[1]} onChange={(rounds) => patch({ rounds })} /></Row>
-      <Row label="مفاتيح البداية"><Stepper label="مفاتيح البداية" step={5} value={draft.startingKeys} min={LIMITS.startingKeys[0]} max={LIMITS.startingKeys[1]} onChange={(startingKeys) => patch({ startingKeys })} /></Row>
-      <Row label="رسوم دخول الباب"><Stepper label="رسوم دخول الباب" value={draft.entryFee} min={LIMITS.entryFee[0]} max={LIMITS.entryFee[1]} onChange={(entryFee) => patch({ entryFee })} /></Row>
-      <Row label="ثمن المعلومة"><Stepper label="ثمن المعلومة" value={draft.infoCost} min={LIMITS.infoCost[0]} max={LIMITS.infoCost[1]} onChange={(infoCost) => patch({ infoCost })} /></Row>
-      <Row label={<>زيادة الثمن بعد كل نظرة <small>{draft.infoStep ? 'مع بيع المعلومات' : 'ثمن ثابت دون بيع'}</small></>}><Stepper label="زيادة الثمن بعد كل نظرة" value={draft.infoStep} min={LIMITS.infoStep[0]} max={LIMITS.infoStep[1]} onChange={(infoStep) => patch({ infoStep })} /></Row>
+      <Row label="مفاتيح البداية"><Stepper label="مفاتيح البداية" step={10} value={draft.startingKeys} min={LIMITS.startingKeys[0]} max={LIMITS.startingKeys[1]} onChange={(startingKeys) => patch({ startingKeys })} /></Row>
+      <Row label="رسوم دخول الباب"><Stepper label="رسوم دخول الباب" step={5} value={draft.entryFee} min={LIMITS.entryFee[0]} max={LIMITS.entryFee[1]} onChange={(entryFee) => patch({ entryFee })} /></Row>
+      <Row label="ثمن المعلومة"><Stepper label="ثمن المعلومة" step={5} value={draft.infoCost} min={LIMITS.infoCost[0]} max={LIMITS.infoCost[1]} onChange={(infoCost) => patch({ infoCost })} /></Row>
+      <Row label={<>زيادة الثمن بعد كل نظرة <small>{draft.infoStep ? 'مع بيع المعلومات' : 'ثمن ثابت دون بيع'}</small></>}><Stepper label="زيادة الثمن بعد كل نظرة" step={5} value={draft.infoStep} min={LIMITS.infoStep[0]} max={LIMITS.infoStep[1]} onChange={(infoStep) => patch({ infoStep })} /></Row>
+      <Row label="العروض من مضاعفات"><Stepper label="العروض من مضاعفات" step={5} value={draft.bidStep} min={LIMITS.bidStep[0]} max={LIMITS.bidStep[1]} onChange={(bidStep) => patch({ bidStep })} /></Row>
       <Row label="المفاتيح الخاصة">
         <label className="switch"><input type="checkbox" checked={draft.specialKeys} onChange={(e) => patch({ specialKeys: e.target.checked })} />{draft.specialKeys ? 'مفعّلة' : 'متوقفة'}</label>
       </Row>
@@ -163,11 +165,11 @@ function Settings({ config, players }: { config: GameConfig; players: number }) 
         ))}
       </details>
       <details>
-        <summary>قيم الأبواب</summary>
-        <p className="hint">تتكرر القيم من البداية إذا زادت الأبواب عليها.</p>
+        <summary>نسب الأبواب</summary>
+        <p className="hint">النسبة المئوية المكتوبة على كل باب. تتكرر من البداية إذا زادت الأبواب عليها.</p>
         {draft.doorValues.map((value, i) => (
           <Row key={i} label={`الباب ${num(i + 1)}`}>
-            <Stepper label={`قيمة الباب ${num(i + 1)}`} step={5} value={value} min={LIMITS.doorValue[0]} max={LIMITS.doorValue[1]} onChange={(n) => patch({ doorValues: draft.doorValues.map((x, j) => (j === i ? n : x)) })} />
+            <Stepper label={`نسبة الباب ${num(i + 1)}`} step={10} value={value} min={LIMITS.doorValue[0]} max={LIMITS.doorValue[1]} onChange={(n) => patch({ doorValues: draft.doorValues.map((x, j) => (j === i ? n : x)) })} />
           </Row>
         ))}
       </details>

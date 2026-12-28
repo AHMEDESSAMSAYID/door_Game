@@ -160,9 +160,9 @@ details .setting { padding-block: .2rem; }
 .many .inside .icon { width: 22px; height: 22px; }
 .many .inside .event b { font-size: 1.25rem; }
 .inside .boom, .inside .subsidy { color: #ffd257; }
-.inside .collapse, .inside .tax, .inside .recession { color: #ff9fbd; }
+.inside .collapse, .inside .recession { color: #ff9fbd; }
 .plate.boom, .plate.subsidy, .event-tag.boom, .event-tag.subsidy, .known.boom, .known.subsidy { background: var(--palm); color: #fff; }
-.plate.collapse, .plate.tax, .plate.recession, .event-tag.collapse, .event-tag.tax, .event-tag.recession, .known.collapse, .known.tax, .known.recession { background: #8b1a3d; color: #fff; }
+.plate.collapse, .plate.recession, .event-tag.collapse, .event-tag.recession, .known.collapse, .known.recession { background: #8b1a3d; color: #fff; }
 .crowd { display: grid; gap: .2rem; margin-top: .55rem; }
 .crowd li { display: flex; align-items: center; gap: .3rem; font-size: .85rem; border-radius: 8px; padding: .1rem .4rem .1rem .3rem; min-width: 0; }
 .crowd .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -187,6 +187,11 @@ details .setting { padding-block: .2rem; }
 .info-offer { padding: .6rem .8rem; }
 .sent { display: grid; gap: .3rem; border-top: 2px solid var(--mist); padding-top: .6rem; }
 .sent small { color: var(--soft); }
+
+.loss { color: #a3173f; }
+.dusk .loss { color: #ff9fbd; }
+.preview { font-size: .92rem; }
+.card strong { font: 400 2.4rem/1 var(--display); color: var(--ochre); }
 
 /* Between phases */
 .waiting { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; min-height: 1.65em; font-size: .92rem; }

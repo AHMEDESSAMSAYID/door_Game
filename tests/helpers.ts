@@ -14,7 +14,10 @@ export function seeded(seed: number): () => number {
   };
 }
 
-/** Players are named a, b, c, …; `a` hosts. Unless given in `config`: fixed information price, special keys on, no pauses. `cards` fixes what is behind doors 1, 2, … */
+/** Small round numbers keep the rule tests readable. */
+const SMALL: Partial<GameConfig> = { startingKeys: 30, entryFee: 1, infoCost: 1, infoStep: 0, bidStep: 1, specialKeys: true, pause: 0 };
+
+/** Players are named a, b, c, …; `a` hosts. Unless given in `config`: 30 keys, bids of any size, fixed information price, special keys on, no pauses. `cards` fixes what is behind doors 1, 2, … */
 export class Table {
   now = 1_000_000;
   readonly game: Game;
@@ -31,7 +34,7 @@ export class Table {
       const id = String.fromCharCode(97 + i);
       this.game.join(id, `token-${id}`, `لاعب ${id}`, i);
     }
-    this.act('a', { type: 'configure', config: { ...structuredClone(DEFAULT_CONFIG), infoStep: 0, specialKeys: true, pause: 0, ...config } });
+    this.act('a', { type: 'configure', config: { ...structuredClone(DEFAULT_CONFIG), ...SMALL, ...config } });
   }
 
   get s() {

@@ -1,7 +1,7 @@
 import { EVENT_KINDS, type Card, type EventKind, type SpecialKind } from './types';
 import type { GameConfig } from './config';
 
-/** Which cards carry the eight special keys. Weak events are compensated with more keys. */
+/** Which cards carry the eight special keys. Weak events carry more of them. */
 export const SPECIAL_PLACEMENT: readonly (readonly [EventKind, SpecialKind])[] = [
   ['stability', 'block'],
   ['stability', 'info'],
@@ -13,21 +13,30 @@ export const SPECIAL_PLACEMENT: readonly (readonly [EventKind, SpecialKind])[] =
   ['collapse', 'protection'],
 ];
 
-export function applyEvent(base: number, event: EventKind): number {
+/** What a door really returns, in percent of the bid, once its event is known. Negative is a loss. */
+export function applyEvent(rate: number, event: EventKind): number {
   switch (event) {
     case 'stability':
-      return base;
+      return rate;
     case 'boom':
-      return base * 2;
+      return rate * 2;
     case 'recession':
-      return Math.floor(base / 2);
+      return 0 - rate;
     case 'subsidy':
-      return base + 10;
+      return rate + 10;
     case 'tax':
-      return Math.max(0, base - 10);
+      return rate - 10;
     case 'collapse':
-      return 0;
+      return Math.max(-100, 0 - rate * 2);
   }
+}
+
+/**
+ * Keys gained or lost on a bid. `shares` is the number of tied bids the player answers for:
+ * one normally, all of them after a lone Take All. Nobody can lose more than their own bid.
+ */
+export function gain(bid: number, percent: number, shares = 1): number {
+  return Math.max(-bid, Math.trunc((bid * shares * percent) / 100)) + 0;
 }
 
 export function buildDeck(config: Pick<GameConfig, 'eventCounts' | 'specialKeys'>): Card[] {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { applyEvent, gain } from '../../shared/economy';
 import type { GameView } from '../../shared/types';
 import { SpecialIcon } from './art';
 import { send } from './net';
-import { keysText, num } from './text';
+import { keysText, num, pct, signed, signedPct } from './text';
 import { byId, Sheet, Stepper } from './ui';
 
 interface Props {
@@ -82,6 +83,17 @@ function BlockSheet({ view, onClose }: { view: GameView; onClose: () => void }) 
   );
 }
 
+/** What a bid would bring: by the card if the player has seen it, otherwise by the number on the door. */
+export function Preview({ view, doorId, bid }: { view: GameView; doorId: number; bid: number }) {
+  const { value } = view.doors.find((d) => d.id === doorId)!;
+  const card = view.me.inspected.find((i) => i.doorId === doorId)?.card;
+  const rate = card ? applyEvent(value, card.event) : value;
+  if (bid === 0) return <p className="hint">بعرض صفر لا تربح ولا تخسر في هذه الجولة.</p>;
+  return card
+    ? <p className={`preview${rate < 0 ? ' loss' : ''}`}>حسب البطاقة التي رأيتها: <b>{signedPct(rate)}</b>، أي <b>{signed(gain(bid, rate))}</b> على هذا العرض.</p>
+    : <p className="preview">المكتوب {pct(rate)}، أي <b>{signed(gain(bid, rate))}</b> على هذا العرض. وقد يغيّرها الحدث.</p>;
+}
+
 function FreeEntry({ view, on, set }: { view: GameView; on: boolean; set: (b: boolean) => void }) {
   if (!view.me.specials.includes('freeEntry')) return null;
   return <label className="switch"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><SpecialIcon kind="freeEntry" size={18} /> دخول مجاني</label>;
@@ -94,16 +106,19 @@ export function SelectionDock({ view, selected, clear }: Props) {
   const { busy, run } = useSender();
   if (view.turnPlayerId !== me.id) return byId(view, me.id).doorId === null ? <p>دورك قادم. فكّر في بابك.</p> : <p>أنت أمام الباب {num(byId(view, me.id).doorId!)}.</p>;
   const useFreeEntry = free && me.specials.includes('freeEntry');
-  const max = me.spendable + (useFreeEntry ? config.entryFee : 0);
+  const step = config.bidStep;
+  const max = Math.floor((me.spendable + (useFreeEntry ? config.entryFee : 0)) / step) * step;
+  const value = Math.floor(Math.min(bid, max) / step) * step;
   if (selected === null) return <p><b>دورك!</b> اضغط على الباب الذي تريده.</p>;
   return (
     <>
       <div className="row">
         <span>عرضك الأول</span>
-        <Stepper label="عرضك الأول" value={Math.min(bid, max)} min={0} max={max} onChange={setBid} />
+        <Stepper label="عرضك الأول" value={Math.min(bid, max)} min={0} max={max} snap={step} onChange={setBid} />
         <FreeEntry view={view} on={free} set={setFree} />
       </div>
-      <button className="primary" disabled={busy} onClick={() => run({ type: 'select', doorId: selected, bid: Math.min(bid, max), useFreeEntry, turnId }).then(clear)}>
+      <Preview view={view} doorId={selected} bid={value} />
+      <button className="primary" disabled={busy} onClick={() => run({ type: 'select', doorId: selected, bid: value, useFreeEntry, turnId }).then(clear)}>
         قف أمام الباب {num(selected)} {useFreeEntry ? '(دخول مجاني)' : `(الرسوم ${keysText(config.entryFee)})`}
       </button>
     </>
@@ -117,13 +132,15 @@ export function BiddingDock({ view, selected, clear }: Props) {
   const rivals = view.players.filter((p) => p.doorId === self.doorId && p.id !== me.id);
   const best = Math.max(-1, ...rivals.map((p) => p.bid));
   const leading = self.bid >= best;
-  const max = me.escrow + me.spendable;
-  const min = Math.min(self.bid + 1, max);
+  const step = config.bidStep;
+  const whole = (n: number) => Math.floor(n / step) * step;
+  const max = whole(me.escrow + me.spendable);
+  const min = Math.min(self.bid + step, max);
   const [bid, setBid] = useState(0);
   const [free, setFree] = useState(false);
   const moving = selected !== null && selected !== self.doorId;
   // Start from the bid that takes the lead whenever the situation changes.
-  useEffect(() => setBid(moving ? 0 : Math.min(max, Math.max(best, self.bid) + 1)), [turnId, moving, best, self.bid, max]);
+  useEffect(() => setBid(moving ? 0 : Math.min(max, Math.max(best, self.bid) + step)), [turnId, moving, best, self.bid, max]);
 
   const standing = self.bid === best ? 'أنت متعادل على الصدارة.' : leading ? 'أنت صاحب أعلى عرض.' : `أعلى عرض على بابك ${num(best)}.`;
   const auto = (
@@ -137,10 +154,12 @@ export function BiddingDock({ view, selected, clear }: Props) {
     const useFreeEntry = free && me.specials.includes('freeEntry');
     const room = max - (useFreeEntry ? 0 : config.entryFee);
     if (room < 0) return <><p>مفاتيحك المتاحة لا تكفي رسوم باب جديد.</p><div className="row">{pass}<button className="quiet" onClick={clear}>عد إلى بابك</button></div></>;
-    const value = Math.min(bid, room);
+    const most = whole(room);
+    const value = whole(Math.min(bid, most));
     return (
       <>
-        <div className="row"><span>عرضك على الباب {num(selected)}</span><Stepper label="عرضك الجديد" value={value} min={0} max={room} onChange={setBid} /><FreeEntry view={view} on={free} set={setFree} /></div>
+        <div className="row"><span>عرضك على الباب {num(selected)}</span><Stepper label="عرضك الجديد" value={Math.min(bid, most)} min={0} max={most} snap={step} onChange={setBid} /><FreeEntry view={view} on={free} set={setFree} /></div>
+        <Preview view={view} doorId={selected} bid={value} />
         <div className="row">
           <button className="primary" disabled={busy} onClick={() => run({ type: 'switch', doorId: selected, bid: value, useFreeEntry, turnId }).then(clear)}>
             انتقل {useFreeEntry ? '(دخول مجاني)' : `(الرسوم ${keysText(config.entryFee)})`}
@@ -150,18 +169,21 @@ export function BiddingDock({ view, selected, clear }: Props) {
       </>
     );
   }
-  const value = Math.min(Math.max(bid, min), max);
+  const value = whole(Math.min(Math.max(bid, min), max));
   return (
     <>
       <p><b>دورك!</b> {standing}</p>
-      {me.spendable > 0 ? (
+      {max > self.bid ? (
+        <>
         <div className="row">
-          <Stepper label="عرضك الجديد" value={bid} min={min} max={max} onChange={setBid} />
+          <Stepper label="عرضك الجديد" value={bid} min={min} max={max} snap={step} onChange={setBid} />
           <button className="primary" disabled={busy} onClick={() => run({ type: 'raise', amount: value, turnId })}>ارفع إلى {num(value)}</button>
           {pass}
         </div>
+        <Preview view={view} doorId={self.doorId!} bid={value} />
+        </>
       ) : (
-        <div className="row"><span className="hint">لم يبق معك مفاتيح متاحة للرفع.</span>{pass}</div>
+        <div className="row"><span className="hint">مفاتيحك المتاحة لا تكفي للرفع.</span>{pass}</div>
       )}
       {!leading && <p className="hint">أو اضغط على باب آخر لتنتقل إليه.</p>}
       {auto}

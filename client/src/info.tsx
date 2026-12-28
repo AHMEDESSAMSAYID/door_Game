@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { applyEvent } from '../../shared/economy';
 import type { GameView, InfoOffer } from '../../shared/types';
 import { EventIcon } from './art';
 import { useSender } from './dock';
 import { notify } from './net';
-import { EVENTS, keysText, num } from './text';
+import { EVENTS, keysText, num, signedPct } from './text';
 import { byId, Name, Person, Sheet, Stepper } from './ui';
 
 export const offersToMe = (view: GameView) => view.me.infoOffers.filter((o) => o.to === view.me.id && o.status === 'pending');
@@ -37,7 +38,7 @@ export function SellSheet({ view, doorId, onClose }: { view: GameView; doorId: n
   const door = view.doors.find((d) => d.id === doorId)!;
   const { event } = me.inspected.find((i) => i.doorId === doorId)!.card;
   const [to, setTo] = useState('');
-  const [price, setPrice] = useState(Math.max(1, door.infoPrice - 1));
+  const [price, setPrice] = useState(Math.max(1, door.infoPrice - Math.ceil(view.config.infoStep / 2)));
   const { busy, run } = useSender();
   const sent = me.infoOffers.filter((o) => o.from === me.id && o.doorId === doorId);
   const offer = async () => {
@@ -47,11 +48,11 @@ export function SellSheet({ view, doorId, onClose }: { view: GameView; doorId: n
   };
   return (
     <Sheet title={`بِع نظرة على الباب ${num(doorId)}`} onClose={onClose}>
-      <p>بطاقته: <span className={`event-tag ${event}`}><EventIcon kind={event} size={18} /> {EVENTS[event].name}</span>. من يشتري يرى البطاقة نفسها، فلا يمكنك خداعه بها.</p>
+      <p>بطاقته: <span className={`event-tag ${event}`}><EventIcon kind={event} size={18} /> {EVENTS[event].name} {signedPct(applyEvent(door.value, event))}</span>. من يشتري يرى البطاقة نفسها، فلا يمكنك خداعه بها.</p>
       <fieldset className="side-editor"><legend>المشتري</legend>
         <div className="chips">{view.players.filter((p) => p.id !== me.id).map((p) => <button key={p.id} aria-pressed={to === p.id} onClick={() => setTo(p.id)}><Person player={p} me={me.id} size={26} /></button>)}</div>
       </fieldset>
-      <div className="row"><span>الثمن</span><Stepper label="ثمن النظرة" value={price} min={0} max={200} onChange={setPrice} />{view.phase === 'info' && <span className="hint">ثمنها من السوق الآن {num(door.infoPrice)}.</span>}</div>
+      <div className="row"><span>الثمن</span><Stepper label="ثمن النظرة" value={price} min={0} max={1000} onChange={setPrice} />{view.phase === 'info' && <span className="hint">ثمنها من السوق الآن {num(door.infoPrice)}.</span>}</div>
       <button className="primary" disabled={busy || !to} onClick={offer}>{to ? 'أرسل العرض' : 'اختر المشتري'}</button>
       {sent.length > 0 && (
         <ul className="sent">

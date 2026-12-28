@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { applyEvent } from '../../shared/economy';
 import type { BidEntry, DoorResult, GameView } from '../../shared/types';
 import { Avatar, EventIcon, House, KeyIcon, SpecialIcon } from './art';
-import { EVENTS, num, signed, SPECIALS } from './text';
+import { EVENTS, num, pct, signed, signedPct, SPECIALS } from './text';
 import { byId, Name } from './ui';
 
 interface Props {
@@ -16,7 +17,7 @@ interface Props {
 
 const MOVES: Record<BidEntry['kind'], string> = { enter: 'عرض', raise: 'رفع إلى', switch: 'انتقال بعرض', pass: 'تمرير' };
 
-/** The street: every door with its value, the people in front of it and their live bids. */
+/** The street: every door with its percentage, the people in front of it and their live bids. */
 export function Market({ view, selected, onSelect, onSell, opened, current }: Props) {
   const live = view.phase === 'selection' || view.phase === 'bidding';
   const move = live ? view.log.findLast((e) => e.kind === 'bid') : undefined;
@@ -47,12 +48,12 @@ export function Market({ view, selected, onSelect, onSell, opened, current }: Pr
             <House
               id={door.id}
               open={Boolean(result)}
-              inside={result && <span className={`event ${result.card.event}`}><EventIcon kind={result.card.event} size={34} /><b>{num(result.finalValue)}</b></span>}
+              inside={result && <span className={`event ${result.card.event}`}><EventIcon kind={result.card.event} size={34} /><b>{signedPct(result.finalValue)}</b></span>}
             />
-            <span className={`plate${result ? ` opened ${result.card.event}` : ''}`}><small>باب {num(door.id)}</small><b>{result ? EVENTS[result.card.event].name : num(door.value)}</b></span>
+            <span className={`plate${result ? ` opened ${result.card.event}` : ''}`}><small>باب {num(door.id)}</small><b>{result ? EVENTS[result.card.event].name : pct(door.value)}</b></span>
             {known && !result && (
-              <span className={`known ${known.event}`} title={EVENTS[known.event].effect}>
-                <EventIcon kind={known.event} size={16} /> {EVENTS[known.event].name}
+              <span className={`known ${known.event}`} title={`${EVENTS[known.event].name}: ${EVENTS[known.event].effect}`}>
+                <EventIcon kind={known.event} size={16} /> {signedPct(applyEvent(door.value, known.event))}
                 {known.special && <SpecialIcon kind={known.special} size={15} />}
               </span>
             )}
@@ -64,7 +65,7 @@ export function Market({ view, selected, onSelect, onSell, opened, current }: Pr
           <li key={door.id} className={classes.join(' ')}>
             {action && <p key={action.id} className={`shout ${action.entry.kind}`} role="status"><b><Name player={byId(view, action.entry.playerId)} me={me.id} /></b> <span>{MOVES[action.entry.kind]}{action.entry.kind !== 'pass' && ` ${num(action.entry.amount)}`}</span></p>}
             {onSelect ? (
-              <button className="front" aria-pressed={selected === door.id} aria-label={`الباب ${num(door.id)}، قيمته ${num(door.value)}${blocked ? '، محظور عليك' : ''}`} onClick={() => onSelect(door.id)}>{front}</button>
+              <button className="front" aria-pressed={selected === door.id} aria-label={`الباب ${num(door.id)}، نسبته ${pct(door.value)}${blocked ? '، محظور عليك' : ''}`} onClick={() => onSelect(door.id)}>{front}</button>
             ) : (
               <div className="front">{front}</div>
             )}
@@ -75,7 +76,7 @@ export function Market({ view, selected, onSelect, onSell, opened, current }: Pr
                 <li key={p.id} className={`${p.bid === top ? 'lead' : ''}${p.id === me.id ? ' me' : ''}${p.connected ? '' : ' away'}${action?.entry.playerId === p.id ? ' acted' : ''}`}>
                   <Avatar id={p.avatar} size={22} />
                   <span className="who"><Name player={p} me={me.id} /></span>
-                  <b>{result && result.payouts[p.id] !== undefined ? signed(result.payouts[p.id]!) : num(p.bid)}</b>
+                  <b className={(result?.payouts[p.id] ?? 0) < 0 ? 'loss' : ''}>{result && result.payouts[p.id] !== undefined ? signed(result.payouts[p.id]!) : num(p.bid)}</b>
                 </li>
               ))}
             </ul>

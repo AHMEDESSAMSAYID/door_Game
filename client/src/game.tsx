@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { applyEvent } from '../../shared/economy';
 import type { GameView, LogEntry } from '../../shared/types';
 import { Avatar, KeyIcon, SpecialIcon } from './art';
 import { BiddingDock, InfoDock, SelectionDock, useSender } from './dock';
@@ -7,10 +8,10 @@ import { Market } from './market';
 import { Negotiation } from './negotiation';
 import { leave, notify } from './net';
 import { Curtain, WaitingFor } from './pace';
-import { EVENTS, num, OUTCOMES, PHASES, pointsText, SPECIALS } from './text';
+import { EVENTS, num, OUTCOMES, pct, PHASES, signedPct, SPECIALS } from './text';
 import { incoming, TradeSheet } from './trade';
 import { Tutorial } from './tutorial';
-import { byId, Name, Sheet, useSecondsLeft } from './ui';
+import { byId, Name, rankOf, Sheet, useSecondsLeft } from './ui';
 import { Leaderboard, Results, RoundDoors } from './results';
 
 export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number | null; opensAt: number }) {
@@ -39,7 +40,7 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
   useEffect(() => {
     const fresh = me.inspected.find((i) => !seen.current.includes(`${view.round}-${i.doorId}`));
     seen.current = me.inspected.map((i) => `${view.round}-${i.doorId}`);
-    if (fresh) notify(`الباب ${num(fresh.doorId)}: ${EVENTS[fresh.card.event].name}. ${EVENTS[fresh.card.event].effect}.`);
+    if (fresh) notify(`الباب ${num(fresh.doorId)}: ${EVENTS[fresh.card.event].name}. نتيجته ${signedPct(applyEvent(view.doors.find((d) => d.id === fresh.doorId)!.value, fresh.card.event))}.`);
   }, [view.round, me.inspected.length]);
   useEffect(() => { if (myTurn) navigator.vibrate?.(80); }, [myTurn, view.turnId]);
   useEffect(() => { if (newestOffer) notify('وصلك عرض تبادل.'); }, [newestOffer]);
@@ -49,7 +50,7 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
   // Scores are settled when the doors start opening; hide them until every door is open.
   const last = view.history.at(-1);
   const finalBid = (id: string) => last!.doors.flatMap((d) => d.bids).find((b) => b.playerId === id)?.bid ?? 0;
-  const shown = phase === 'reveal' ? { ...view, players: view.players.map((p) => ({ ...p, bid: finalBid(p.id), score: p.score - last!.points[p.id]! })) } : view;
+  const shown = phase === 'reveal' ? { ...view, players: view.players.map((p) => ({ ...p, bid: finalBid(p.id), score: p.score - last!.net[p.id]! })) } : view;
   const names = PHASES[phase as keyof typeof PHASES];
 
   return (
@@ -57,7 +58,7 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
       <header className="top">
         <div className="top-line">
           <span>الجولة {num(view.round)} من {num(view.config.rounds)}</span>
-          <button className="quiet" onClick={() => setSheet('board')}>الترتيب: {pointsText(byId(shown, me.id).score)}</button>
+          <button className="quiet" onClick={() => setSheet('board')}>ترتيبك: {num(rankOf(shown, byId(shown, me.id)))} من {num(view.players.length)}</button>
         </div>
         <div className="phase">
           <div><h1>{names.name}</h1><p>{names.hint}</p></div>
@@ -86,9 +87,16 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
           </div>
         )}
         <div className="wallet">
-          <span className="keys"><KeyIcon /> <b>{num(me.spendable)}</b> متاح</span>
-          {me.escrow > 0 && <span>{num(me.escrow)} في عرضك</span>}
-          <span>{num(me.reserve)} محجوز</span>
+          {phase === 'reveal' ? (
+            <span className="keys"><KeyIcon /> نتيجتك تظهر بعد فتح الأبواب</span>
+          ) : (
+            <>
+              <span className="keys"><KeyIcon /> <b>{num(me.keys + me.invested)}</b></span>
+              <span>{num(me.spendable)} متاح</span>
+              {me.escrow + me.invested > 0 && <span>{num(me.escrow + me.invested)} في الباب</span>}
+              {me.reserve > 0 && <span>{num(me.reserve)} محجوز</span>}
+            </>
+          )}
           {me.specials.map((k, i) => <span key={i} className="special-tag" title={SPECIALS[k].effect}><SpecialIcon kind={k} size={16} /> {SPECIALS[k].name}</span>)}
           {canTrade && <button className="secondary" onClick={() => setSheet('trade')}>تبادل{offers.length > 0 && <b className="badge">{num(offers.length)}</b>}</button>}
         </div>
@@ -100,6 +108,7 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
       {sheet === 'learn' && <Tutorial config={view.config} onClose={() => setSheet(null)} />}
       {sheet === 'board' && (
         <Sheet title="الترتيب" onClose={() => setSheet(null)}>
+          <p className="hint">{view.history.length > (phase === 'reveal' ? 1 : 0) ? 'مفاتيح كل لاعب في نهاية آخر جولة.' : 'يبدأ الجميع بنفس عدد المفاتيح.'}</p>
           <Leaderboard view={shown} />
           {(phase === 'reveal' ? view.history.slice(0, -1) : view.history).map((r) => <details key={r.round}><summary>الجولة {num(r.round)}</summary><RoundDoors view={view} record={r} /></details>)}
           <div className="row">
@@ -188,7 +197,7 @@ function Reveal({ view, endsAt }: { view: GameView; endsAt: number | null }) {
   return (
     <>
       <p className="ticker big" aria-live="polite">
-        {latest ? <>الباب {num(latest.doorId)}: <b>{EVENTS[latest.card.event].name}</b>، من {num(latest.base)} إلى {num(latest.finalValue)}. {OUTCOMES[latest.outcome]}.</> : 'لحظة الحقيقة…'}
+        {latest ? <>الباب {num(latest.doorId)}: <b>{EVENTS[latest.card.event].name}</b>، من {pct(latest.base)} إلى {signedPct(latest.finalValue)}. {OUTCOMES[latest.outcome]}.</> : 'لحظة الحقيقة…'}
       </p>
       <Market view={view} opened={doors.slice(0, count)} current={latest?.doorId ?? null} />
       {count === doors.length && !byId(view, view.me.id).done && <button className="primary" onClick={() => run({ type: 'done' })}>إلى النتائج</button>}
