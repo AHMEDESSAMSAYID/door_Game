@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyEvent } from '../../shared/economy';
-import type { GameView, LogEntry } from '../../shared/types';
+import type { GameView } from '../../shared/types';
 import { Avatar, KeyIcon, SpecialIcon } from './art';
 import { BiddingDock, InfoDock, SelectionDock, useSender } from './dock';
-import { InfoOffers, offersToMe, SellSheet } from './info';
+import { Feed, Ticker, useAnswers, waitingOffers } from './feed';
+import { InfoOffers, SellSheet } from './info';
 import { Market } from './market';
 import { Negotiation } from './negotiation';
 import { leave, notify } from './net';
@@ -17,7 +18,7 @@ import { Leaderboard, Results, RoundDoors } from './results';
 export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number | null; opensAt: number }) {
   const { me, phase } = view;
   const [selected, setSelected] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'trade' | 'board' | 'learn' | null>(null);
+  const [sheet, setSheet] = useState<'trade' | 'board' | 'learn' | 'feed' | null>(null);
   const [selling, setSelling] = useState<number | null>(null);
   const paused = (useSecondsLeft(opensAt) ?? 0) > 0;
   const left = useSecondsLeft(endsAt);
@@ -27,14 +28,16 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
   const canTrade = view.config.specialKeys && (phase === 'trade' || phase === 'negotiation');
   const offers = incoming(view);
   const newestOffer = offers.at(-1)?.id;
-  const newestInfo = offersToMe(view).at(-1)?.id;
+  const pending = waitingOffers(view);
   const market = phase === 'info' || phase === 'selection' || phase === 'bidding';
+  const hasFeed = phase !== 'reveal' && phase !== 'results';
   const clear = () => setSelected(null);
 
   useEffect(clear, [phase, view.turnId]);
   useEffect(() => { if (sheet === 'trade' && !canTrade) setSheet(null); }, [canTrade, sheet]);
   useEffect(() => { if (!market) setSelling(null); }, [market]);
-  useEffect(() => { if (newestInfo) notify('وصلك عرض لشراء معلومة.'); }, [newestInfo]);
+  useEffect(() => { if (sheet === 'feed' && !hasFeed) setSheet(null); }, [sheet, hasFeed]);
+  useAnswers(view);
   // Announce a card the moment it is seen, but not again after a reload.
   const seen = useRef(me.inspected.map((i) => `${view.round}-${i.doorId}`));
   useEffect(() => {
@@ -68,6 +71,9 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
         {view.turnPlayerId && <Turns view={view} />}
       </header>
 
+      <div className={`table-top${hasFeed ? ' with-feed' : ''}`}>
+      {hasFeed && <aside className="feed-panel wide" aria-label="العروض والأحداث"><Feed view={view} openTrades={() => setSheet('trade')} /></aside>}
+      <div className="column">
       <main className={`stage${phase === 'reveal' ? ' dusk' : ''}`}>
         {market && <><Ticker view={view} /><Market view={view} selected={selected} onSelect={setSelected} onSell={view.config.infoStep > 0 ? setSelling : undefined} /></>}
         {phase === 'trade' && <TradeIntro view={view} open={() => setSheet('trade')} />}
@@ -98,13 +104,17 @@ export function Game({ view, endsAt, opensAt }: { view: GameView; endsAt: number
             </>
           )}
           {me.specials.map((k, i) => <span key={i} className="special-tag" title={SPECIALS[k].effect}><SpecialIcon kind={k} size={16} /> {SPECIALS[k].name}</span>)}
+          {hasFeed && <button className="secondary narrow feed-button" onClick={() => setSheet('feed')}>العروض والأحداث{pending > 0 && <b className="badge">{num(pending)}</b>}</button>}
           {canTrade && <button className="secondary" onClick={() => setSheet('trade')}>تبادل{offers.length > 0 && <b className="badge">{num(offers.length)}</b>}</button>}
         </div>
       </footer>
+      </div>
+      </div>
 
       {paused && <Curtain view={shown} />}
       {market && selling !== null && me.inspected.some((i) => i.doorId === selling) && <SellSheet view={view} doorId={selling} onClose={() => setSelling(null)} />}
       {sheet === 'trade' && <TradeSheet view={view} onClose={() => setSheet(null)} />}
+      {sheet === 'feed' && <Sheet title="العروض والأحداث" onClose={() => setSheet(null)}><Feed view={view} openTrades={() => setSheet('trade')} /></Sheet>}
       {sheet === 'learn' && <Tutorial config={view.config} onClose={() => setSheet(null)} />}
       {sheet === 'board' && (
         <Sheet title="الترتيب" onClose={() => setSheet(null)}>
@@ -130,24 +140,6 @@ function Turns({ view }: { view: GameView }) {
       })}
     </ol>
   );
-}
-
-/** Special keys just played, in one line. Bids show on the doors themselves. */
-function Ticker({ view }: { view: GameView }) {
-  const e = view.log.findLast((x) => x.kind !== 'bid');
-  return e ? <p className="ticker" aria-live="polite"><Event e={e} view={view} /></p> : null;
-}
-
-function Event({ e, view }: { e: Exclude<LogEntry, { kind: 'bid' }>; view: GameView }) {
-  const who = (id: string) => <b><Name player={byId(view, id)} me={view.me.id} /></b>;
-  switch (e.kind) {
-    case 'block':
-      return <>{who(e.by)}: حظر الباب {num(e.doorId)} على {who(e.target)}.</>;
-    case 'protect':
-      return <>{who(e.by)}: إلغاء حظر الباب {num(e.doorId)} بمفتاح حماية.</>;
-    case 'freeEntry':
-      return <>{who(e.by)}: استعمال دخول مجاني.</>;
-  }
 }
 
 function Blocked({ view }: { view: GameView }) {

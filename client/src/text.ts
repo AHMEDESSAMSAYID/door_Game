@@ -12,7 +12,7 @@ export const pct = (n: number) => `\u2066${n < 0 ? '−' : ''}${num(Math.abs(n))
 export const signedPct = (n: number) => (n > 0 ? `\u2066+${num(n)}٪\u2069` : pct(n));
 
 type Forms = { one: string; two: string; few: string; many: string };
-function count(n: number, f: Forms): string {
+export function count(n: number, f: Forms): string {
   const rule = rules.select(n);
   if (n === 1) return f.one;
   if (n === 2) return f.two;

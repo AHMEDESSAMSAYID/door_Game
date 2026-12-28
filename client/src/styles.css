@@ -131,9 +131,11 @@ details .setting { padding-block: .2rem; }
 .turns li { border-radius: 50%; flex: none; }
 .turns .now { box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--ochre); }
 .stage { flex: 1; width: 100%; max-width: 1072px; margin: auto; margin-top: 0; padding: .8rem 1rem 1.4rem; display: grid; gap: .8rem; align-content: start; }
-.ticker { min-height: 1.65em; }
+.ticker { min-height: 26px; }
 .ticker.big { font-size: 1.1rem; min-height: 3.4em; }
 .stage > .primary { justify-self: center; }
+
+.table-top, .column { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
 /* Street of doors */
 .market { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.1rem .7rem; align-items: start; }
@@ -184,7 +186,30 @@ details .setting { padding-block: .2rem; }
 .known.price { background: var(--ochre); color: var(--ink); animation: land .45s; }
 .many .known { font-size: .74rem; padding-inline: .35rem; }
 .sell { display: block; width: 100%; margin-top: .55rem; padding-inline: .2rem; background: var(--ochre); font-weight: 600; font-size: .9rem; }
-.info-offer { padding: .6rem .8rem; }
+.info-offer { padding: .7rem .8rem; gap: .4rem; border: 2px solid var(--ochre); }
+.offer-head { display: flex; align-items: center; gap: .5rem; }
+.offer-head .person { font-weight: 700; }
+.offer-head small { margin-inline-start: auto; color: var(--soft); }
+.buy { background: var(--palm); color: #fff; font-weight: 600; }
+.info-offer .buy { flex: 1; }
+
+/* Offers and events: a panel on wide screens, a sheet on phones. */
+.feed { display: grid; gap: 1.3rem; align-content: start; }
+.feed section { display: grid; gap: .6rem; }
+.feed h2 { font-size: 1.25rem; }
+.feed h2 .badge { font: 600 .95rem/1.7 'Readex Pro Variable', sans-serif; }
+.deals { display: grid; gap: .45rem; font-size: .9rem; }
+.deals li { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; }
+.deals small { margin-inline-start: auto; border-radius: 8px; padding: .1rem .5rem; background: var(--mist); font-weight: 600; }
+.deals small.pending { background: var(--ochre); }
+.deals small.accepted { background: var(--palm); color: #fff; }
+.deals small.declined { background: #8b1a3d; color: #fff; }
+.events { display: grid; gap: .5rem; font-size: .92rem; }
+.events li:first-child .event-line { animation: flash 1.2s; border-radius: 8px; }
+.event-line { display: flex; align-items: center; gap: .5rem; line-height: 1.45; }
+.quiet-line { color: var(--soft); }
+.wide { display: none; }
+.feed-button { margin-inline-start: auto; }
 .sent { display: grid; gap: .3rem; border-top: 2px solid var(--mist); padding-top: .6rem; }
 .sent small { color: var(--soft); }
 
@@ -308,7 +333,7 @@ tbody th { font-weight: 550; }
 
 /* Messages */
 .offline { position: sticky; top: 0; z-index: 9; background: var(--ochre); text-align: center; padding: .4rem 1rem; font-weight: 600; }
-.notices { position: fixed; inset: auto 1rem auto; top: 1rem; margin: 0 auto; width: fit-content; max-width: calc(100vw - 2rem); padding: 0; border: 0; background: none; overflow: visible; }
+.notices { position: fixed; inset: auto 1rem auto; top: 40%; pointer-events: none; margin: 0 auto; width: fit-content; max-width: calc(100vw - 2rem); padding: 0; border: 0; background: none; overflow: visible; }
 .notices p { background: var(--palm); color: #fff; border-radius: 10px; padding: .6rem 1.1rem; margin-bottom: .5rem; box-shadow: 0 0 0 3px #fff; }
 .notices .bad { background: #a3173f; }
 
@@ -325,6 +350,14 @@ tbody th { font-weight: 550; }
   .results { grid-template-columns: 1fr 1fr; align-items: start; }
   .mine-summary { grid-column: 1 / -1; }
   .celebrate { margin-inline: 0; }
+}
+@media (min-width: 1000px) {
+  .narrow { display: none; }
+  .wide { display: block; }
+  .with-feed { display: grid; grid-template-columns: 330px minmax(0, 1fr); }
+  .feed-panel.wide { position: sticky; top: 0; align-self: start; height: 100dvh; margin-top: -14px; padding: 2rem 1.2rem 1.2rem; overflow-y: auto; background: var(--lime); }
+  .with-feed .dock { padding-inline: 1rem; }
+  .top:has(+ .with-feed) { padding-inline: 1.2rem; z-index: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

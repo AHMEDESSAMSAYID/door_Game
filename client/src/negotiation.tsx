@@ -43,7 +43,7 @@ export function Negotiation({ view }: { view: GameView }) {
           </div>
         </section>
       ))}
-      {!mine && <p className="hint">{view.phase === 'negotiation' ? 'لست طرفًا في هذا التعادل. يمكنك تبادل المفاتيح في هذه الأثناء.' : 'انتظر حتى يختار المتعادلون.'}</p>}
+      {!mine && <p className="hint">{view.phase === 'negotiation' ? `لست طرفًا في هذا التعادل.${view.config.specialKeys ? ' يمكنك تبادل المفاتيح في هذه الأثناء.' : ''}` : 'انتظر حتى يختار المتعادلون.'}</p>}
     </div>
   );
 }

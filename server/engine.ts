@@ -1026,7 +1026,7 @@ export class Game {
         decisions: g.outcome ? g.decisions : null,
         outcome: g.outcome,
       })),
-      log: s.log.slice(-30),
+      log: s.log.slice(-80),
       history: s.history.map((r) => ({
         ...r,
         spend: over ? r.spend : { [playerId]: r.spend[playerId]! },

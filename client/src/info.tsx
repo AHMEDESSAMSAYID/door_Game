@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { applyEvent } from '../../shared/economy';
 import type { GameView, InfoOffer } from '../../shared/types';
 import { EventIcon } from './art';
@@ -8,30 +8,35 @@ import { EVENTS, keysText, num, signedPct } from './text';
 import { byId, Name, Person, Sheet, Stepper } from './ui';
 
 export const offersToMe = (view: GameView) => view.me.infoOffers.filter((o) => o.to === view.me.id && o.status === 'pending');
-const priceText = (n: number) => (n ? keysText(n) : 'مجانًا');
+export const priceText = (n: number) => (n ? keysText(n) : 'مجانًا');
 
-/** One offer at a time: buy the look, or not. */
-export function InfoOffers({ view }: { view: GameView }) {
+/** Who is selling, which door, how much: buy the look, or not. */
+export function OfferCard({ view, offer, children }: { view: GameView; offer: InfoOffer; children?: ReactNode }) {
   const { busy, run } = useSender();
   const { me } = view;
-  const [offer, ...more] = offersToMe(view);
-  if (!offer) return null;
   const known = me.inspected.some((i) => i.doorId === offer.doorId);
   const short = me.spendable < offer.price;
   return (
     <div className="offer info-offer">
-      <p><b><Name player={byId(view, offer.from)} me={me.id} /></b>: نظرة على بطاقة الباب {num(offer.doorId)}. الثمن: <b>{priceText(offer.price)}</b></p>
+      <div className="offer-head"><span>عرض من</span><Person player={byId(view, offer.from)} me={me.id} size={34} />{children}</div>
+      <p>نظرة على بطاقة <b>الباب {num(offer.doorId)}</b> مقابل <b>{priceText(offer.price)}</b></p>
       {(known || short) && <p className="hint">{known ? 'تعرف هذه البطاقة بالفعل.' : 'مفاتيحك المتاحة لا تكفي.'}</p>}
       <div className="row">
-        <button className="primary" disabled={busy || known || short} onClick={() => run({ type: 'answerInfo', offerId: offer.id, accept: true })}>اشترِ</button>
+        <button className="buy" disabled={busy || known || short} onClick={() => run({ type: 'answerInfo', offerId: offer.id, accept: true })}>اشترِ</button>
         <button className="secondary" disabled={busy} onClick={() => run({ type: 'answerInfo', offerId: offer.id, accept: false })}>لا</button>
-        {more.length > 0 && <span className="hint">وعروض أخرى: {num(more.length)}</span>}
       </div>
     </div>
   );
 }
 
-const STATUS: Record<InfoOffer['status'], string> = { pending: 'في انتظار الرد', accepted: 'بيعت', declined: 'رُفض العرض', cancelled: 'أُلغي' };
+/** Phones: the oldest waiting offer sits above the controls; wide screens list all of them in the side panel. */
+export function InfoOffers({ view }: { view: GameView }) {
+  const offers = offersToMe(view);
+  const offer = offers[0];
+  return offer ? <div className="narrow"><OfferCard key={offer.id} view={view} offer={offer}>{offers.length > 1 && <small>١ من {num(offers.length)}</small>}</OfferCard></div> : null;
+}
+
+export const STATUS: Record<InfoOffer['status'], string> = { pending: 'في انتظار الرد', accepted: 'بيعت', declined: 'رُفض', cancelled: 'أُلغي' };
 
 export function SellSheet({ view, doorId, onClose }: { view: GameView; doorId: number; onClose: () => void }) {
   const { me } = view;
@@ -43,7 +48,7 @@ export function SellSheet({ view, doorId, onClose }: { view: GameView; doorId: n
   const sent = me.infoOffers.filter((o) => o.from === me.id && o.doorId === doorId);
   const offer = async () => {
     if (!(await run({ type: 'offerInfo', to, doorId, price }))) return;
-    notify('أُرسل عرضك.');
+    notify(`أُرسل عرضك إلى ${byId(view, to).name}.`);
     onClose();
   };
   return (
